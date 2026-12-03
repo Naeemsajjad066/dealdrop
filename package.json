@@ -12,7 +12,8 @@
   "scripts": {
     "dev:api": "tsx watch apps/api/src/index.ts",
     "dev:worker": "tsx watch apps/worker/src/index.ts",
-    "dev:payment-mock": "tsx watch apps/payment-mock/src/index.ts"
+    "dev:payment-mock": "tsx watch apps/payment-mock/src/index.ts",
+    "seed": "npx tsx packages/db/prisma/seed/seed.ts"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
