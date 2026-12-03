@@ -16,4 +16,6 @@ app.get('/health', async (_req, res) => {
   }
 });
 
-app.listen(Number(process.env.PORT ?? 3000), () => console.log('API started'));
+app.listen(Number(process.env.API_PORT ?? 3000), () => 
+  console.log(`API started on port ${process.env.API_PORT ?? 3000}`)
+);
