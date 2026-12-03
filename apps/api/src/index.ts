@@ -1,21 +1,18 @@
-import express from 'express';
-import { Redis } from 'ioredis';
-import { prisma } from '@dealdrop/db';
+import { validateEnv } from './env.js';
+import { logger } from './middleware/index.js';
+import app from './app.js';
 
-const app = express();
-const redis = new Redis(process.env.REDIS_URL!);
-app.use(express.json());
+// Validate environment variables at startup
+const env = validateEnv();
 
-app.get('/health', async (_req, res) => {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-    await redis.ping();
-    res.json({ status: 'ok' });
-  } catch {
-    res.status(503).json({ status: 'unavailable' });
-  }
+// Start server
+app.listen(env.API_PORT, () => {
+  logger.info(`API started on port ${env.API_PORT}`);
 });
 
-app.listen(Number(process.env.API_PORT ?? 3000), () => 
-  console.log(`API started on port ${process.env.API_PORT ?? 3000}`)
-);
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  logger.info('SIGTERM received, shutting down gracefully');
+  process.exit(0);
+});
+

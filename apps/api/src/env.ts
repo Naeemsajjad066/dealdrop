@@ -36,7 +36,7 @@ export function validateEnv(): Env {
     return env;
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const missing = error.errors.map(e => e.path.join('.')).join(', ');
+      const missing = error.issues.map(e => e.path.join('.')).join(', ');
       throw new Error(`Environment validation failed: ${missing}`);
     }
     throw error;
