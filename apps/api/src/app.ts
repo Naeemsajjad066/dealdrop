@@ -1,24 +1,25 @@
 import express from 'express';
-import { Redis } from 'ioredis';
+import cookieParser from 'cookie-parser';
 import { prisma } from '@dealdrop/db';
 import { 
   requestIdMiddleware, 
-  morganMiddleware, 
+  morganMiddleware,
+  sessionMiddleware,
+  checkOrigin,
   errorHandler, 
   notFoundHandler 
 } from './middleware/index.js';
-import { getEnv } from './env.js';
+import { redis } from './lib/redis.js';
+import authRoutes from './modules/auth/auth.routes.js';
 
 const app = express();
-const env = getEnv();
 
-// Initialize Redis
-export const redis = new Redis(env.REDIS_URL);
-
-// Middleware
+// Global middleware
 app.use(requestIdMiddleware);
 app.use(morganMiddleware);
 app.use(express.json());
+app.use(cookieParser());
+app.use(sessionMiddleware);
 
 // Health check endpoint
 app.get('/health', async (_req, res) => {
@@ -30,6 +31,9 @@ app.get('/health', async (_req, res) => {
     res.status(503).json({ status: 'unavailable' });
   }
 });
+
+// Routes
+app.use('/auth', authRoutes);
 
 // 404 handler (must be after all routes)
 app.use(notFoundHandler);
