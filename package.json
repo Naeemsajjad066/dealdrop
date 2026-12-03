@@ -6,6 +6,9 @@
     "apps/*",
     "packages/*"
   ],
+  "allowScripts": {
+    "esbuild": true
+  },
   "scripts": {
     "dev:api": "tsx watch apps/api/src/index.ts",
     "dev:worker": "tsx watch apps/worker/src/index.ts",
