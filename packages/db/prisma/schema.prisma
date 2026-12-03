@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  DEAL_MANAGER
+  CUSTOMER
+}
+
+enum DealStatus {
+  DRAFT
+  SCHEDULED
+  LIVE
+  SOLD_OUT
+  ENDED
+}
+
+enum ReservationStatus {
+  HELD
+  PAYMENT_PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  INVALID_CARD
+  FAILED
+}
+
+enum LedgerType {
+  RESERVE
+  RELEASE
+  EXPIRE
+  CONFIRM
+  ADMIN_ADJUSTMENT
+}
+
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role     @default(CUSTOMER)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions        Session[]
+  deals           Deal[]
+  reservations    Reservation[]
+  events          ReservationEvent[]
+  ledgerEntries   StockLedger[]
+  idempotencyKeys IdempotencyKey[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Deal {
+  id               String     @id @default(uuid()) @db.Uuid
+  ownerId          String     @map("owner_id") @db.Uuid
+  title            String
+  description      String
+  imageUrl         String     @map("image_url")
+  originalPrice    Int        @map("original_price")
+  dealPrice        Int        @map("deal_price")
+  initialStock     Int        @map("initial_stock")
+  availableStock   Int        @map("available_stock")
+  perCustomerLimit Int        @map("per_customer_limit")
+  holdSeconds      Int        @map("hold_seconds")
+  goLiveAt         DateTime   @map("go_live_at") @db.Timestamptz(3)
+  endAt            DateTime   @map("end_at") @db.Timestamptz(3)
+  status           DealStatus @default(DRAFT)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner        User          @relation(fields: [ownerId], references: [id])
+  reservations Reservation[]
+  ledger       StockLedger[]
+
+  @@index([status, goLiveAt])
+  @@index([status, endAt])
+  @@index([ownerId])
+  @@map("deals")
+}
+
+model Reservation {
+  id        String            @id @default(uuid()) @db.Uuid
+  dealId    String            @map("deal_id") @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  quantity  Int
+  unitPrice Int               @map("unit_price")
+  status    ReservationStatus @default(HELD)
+  expiresAt DateTime          @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  deal     Deal               @relation(fields: [dealId], references: [id])
+  user     User               @relation(fields: [userId], references: [id])
+  events   ReservationEvent[]
+  payments Payment[]
+  ledger   StockLedger[]
+
+  @@index([dealId, userId, status])
+  @@index([status, expiresAt])
+  @@index([userId, createdAt])
+  @@map("reservations")
+}
+
+model ReservationEvent {
+  id            String             @id @default(uuid()) @db.Uuid
+  reservationId String             @map("reservation_id") @db.Uuid
+  actorId       String?            @map("actor_id") @db.Uuid
+  fromStatus    ReservationStatus? @map("from_status")
+  toStatus      ReservationStatus  @map("to_status")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reservation Reservation @relation(fields: [reservationId], references: [id])
+  actor       User?       @relation(fields: [actorId], references: [id])
+
+  @@index([reservationId])
+  @@map("reservation_events")
+}
+
+model Payment {
+  id            String        @id @default(uuid()) @db.Uuid
+  reservationId String        @map("reservation_id") @db.Uuid
+  chargeKey     String        @unique @map("charge_key")
+  amount        Int
+  status        PaymentStatus @default(PENDING)
+  cardLast4     String?       @map("card_last4") @db.Char(4)
+  needsReview   Boolean       @default(false) @map("needs_review")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  reservation Reservation @relation(fields: [reservationId], references: [id])
+
+  @@index([reservationId])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model StockLedger {
+  id            Int        @id @default(autoincrement())
+  dealId        String     @map("deal_id") @db.Uuid
+  reservationId String?    @map("reservation_id") @db.Uuid
+  actorId       String?    @map("actor_id") @db.Uuid
+  type          LedgerType
+  quantity      Int
+  delta         Int
+  reason        String
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  deal        Deal         @relation(fields: [dealId], references: [id])
+  reservation Reservation? @relation(fields: [reservationId], references: [id])
+  actor       User?        @relation(fields: [actorId], references: [id])
+
+  @@index([dealId, createdAt])
+  @@map("stock_ledger")
+}
+
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  endpoint       String
+  key            String
+  requestHash    String   @map("request_hash")
+  responseStatus Int?     @map("response_status")
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, endpoint, key])
+  @@map("idempotency_keys")
+}
