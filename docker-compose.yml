@@ -18,5 +18,47 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
+  migrate:
+    build: .
+    image: dealdrop-app
+    working_dir: /app/packages/db
+    command: npx prisma migrate deploy
+    environment: &app_env
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    image: dealdrop-app
+    pull_policy: never
+    command: npm run start -w @dealdrop/api
+    environment: *app_env
+    ports: ["3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+  worker:
+    image: dealdrop-app
+    pull_policy: never
+    command: npm run start -w @dealdrop/worker
+    environment: *app_env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+  payment-mock:
+    image: dealdrop-app
+    pull_policy: never
+    command: npm run start -w @dealdrop/payment-mock
+    ports: ["4000:4000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+  web:
+    image: dealdrop-app
+    pull_policy: never
+    command: npm run dev -w @dealdrop/web -- --host
+    environment:
+      API_URL: http://api:3000
+    ports: ["5173:5173"]
+    depends_on: [api]
 volumes:
   pgdata:
