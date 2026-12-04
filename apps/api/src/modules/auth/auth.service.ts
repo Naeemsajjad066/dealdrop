@@ -1,12 +1,10 @@
 import bcrypt from 'bcrypt';
 import { randomBytes, createHash } from 'crypto';
 import { prisma } from '@dealdrop/db';
-import { AppError, ErrorCodes } from '@dealdrop/shared';
+import { AppError, ErrorCodes, BCRYPT_ROUNDS, SESSION_TOKEN_BYTES } from '@dealdrop/shared';
 import { getEnv } from '../../env.js';
 import type { RegisterInput, LoginInput } from './auth.schemas.js';
-
-const BCRYPT_ROUNDS = 12;
-const SESSION_TOKEN_BYTES = 32;
+import { userSelect } from '../users/users.constants.js';
 
 export class AuthService {
   /**
@@ -34,14 +32,7 @@ export class AuthService {
         role: 'CUSTOMER',
         isActive: true,
       },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        isActive: true,
-        createdAt: true,
-      },
+      select: userSelect,
     });
 
     return user;
@@ -125,14 +116,7 @@ export class AuthService {
       where: { tokenHash },
       include: {
         user: {
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            role: true,
-            isActive: true,
-            createdAt: true,
-          },
+          select: userSelect,
         },
       },
     });

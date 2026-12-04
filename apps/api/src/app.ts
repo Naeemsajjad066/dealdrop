@@ -11,6 +11,8 @@ import {
 } from './middleware/index.js';
 import { redis } from './lib/redis.js';
 import authRoutes from './modules/auth/auth.routes.js';
+import usersRoutes from './modules/users/users.routes.js';
+import dealsRoutes from './modules/deals/deals.routes.js';
 
 const app = express();
 
@@ -34,6 +36,8 @@ app.get('/health', async (_req, res) => {
 
 // Routes
 app.use('/auth', authRoutes);
+app.use('/users', usersRoutes);
+app.use('/deals', dealsRoutes);
 
 // 404 handler (must be after all routes)
 app.use(notFoundHandler);

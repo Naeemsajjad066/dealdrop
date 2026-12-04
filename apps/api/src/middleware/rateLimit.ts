@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { AppError, ErrorCodes } from '@dealdrop/shared';
+import { AppError, ErrorCodes, RATE_LIMIT } from '@dealdrop/shared';
 import { redis } from '../lib/redis.js';
 
 interface RateLimitOptions {
@@ -54,7 +54,7 @@ export function rateLimit(options: RateLimitOptions) {
  * Login rate limiter - 5 attempts per 15 minutes
  */
 export const loginRateLimit = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  maxRequests: 5,
+  windowMs: RATE_LIMIT.LOGIN_WINDOW_MS,
+  maxRequests: RATE_LIMIT.LOGIN_MAX_REQUESTS,
   keyPrefix: 'ratelimit:login',
 });

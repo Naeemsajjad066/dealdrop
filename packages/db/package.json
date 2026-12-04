@@ -4,7 +4,10 @@
   "type": "module",
   "exports": "./src/index.ts",
   "scripts": {
-    "generate": "prisma generate --schema=./prisma/schema.prisma"
+    "generate": "prisma generate --schema=./prisma/schema.prisma",
+    "migrate:dev": "dotenv -e ../../.env -- prisma migrate dev --schema=./prisma/schema.prisma",
+    "migrate:deploy": "dotenv -e ../../.env -- prisma migrate deploy --schema=./prisma/schema.prisma",
+    "migrate:reset": "dotenv -e ../../.env -- prisma migrate reset --schema=./prisma/schema.prisma"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^6.19.3",
@@ -13,6 +16,7 @@
     "dotenv": "^18.0.10"
   },
   "devDependencies": {
+    "dotenv-cli": "^11.1.0",
     "prisma": "^6.19.3"
   }
 }

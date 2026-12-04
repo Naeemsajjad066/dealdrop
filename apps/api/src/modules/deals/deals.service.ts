@@ -1,0 +1,491 @@
+import { prisma } from '@dealdrop/db';
+import { AppError, ErrorCodes, DealJobName } from '@dealdrop/shared';
+import type { DealJobData } from '@dealdrop/shared';
+import { canEditDeal, isValidStateTransition } from '../../policies/deal.policy.js';
+import { getDealsQueue } from '../../lib/queue.js';
+import type { CreateDealInput, UpdateDealInput, ScheduleDealInput, AdjustStockInput } from './deals.schemas.js';
+import type { DealStatus } from '@prisma/client';
+
+const dealSelect = {
+  id: true,
+  ownerId: true,
+  title: true,
+  description: true,
+  imageUrl: true,
+  originalPrice: true,
+  dealPrice: true,
+  initialStock: true,
+  availableStock: true,
+  perCustomerLimit: true,
+  holdSeconds: true,
+  goLiveAt: true,
+  endAt: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  owner: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+    },
+  },
+};
+
+/** Minimal select for status checks — avoids fetching full deal unnecessarily */
+const dealStatusSelect = {
+  id: true,
+  status: true,
+} as const;
+
+export class DealsService {
+  /**
+   * List all deals
+   * @param status - Optional filter by status
+   */
+  async listDeals(status?: DealStatus) {
+    const where = status ? { status } : {};
+    
+    const deals = await prisma.deal.findMany({
+      where,
+      select: dealSelect,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return deals;
+  }
+
+  /**
+   * Get a single deal by ID
+   */
+  async getDealById(id: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id },
+      select: dealSelect,
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    return deal;
+  }
+
+  /**
+   * Create a new deal in DRAFT state
+   */
+  async createDeal(ownerId: string, data: CreateDealInput) {
+    const deal = await prisma.deal.create({
+      data: {
+        ownerId,
+        title: data.title,
+        description: data.description,
+        imageUrl: data.imageUrl,
+        originalPrice: data.originalPrice,
+        dealPrice: data.dealPrice,
+        initialStock: data.initialStock,
+        availableStock: data.initialStock, // Start with full stock
+        perCustomerLimit: data.perCustomerLimit,
+        holdSeconds: data.holdSeconds,
+        status: 'DRAFT',
+        // goLiveAt and endAt are null until the deal is scheduled
+      },
+      select: dealSelect,
+    });
+
+    return deal;
+  }
+
+  /**
+   * Update a deal (only in DRAFT state)
+   */
+  async updateDeal(id: string, data: UpdateDealInput) {
+    return await prisma.$transaction(async (tx) => {
+      // Lock deal for update
+      const deal = await tx.deal.findUnique({
+        where: { id },
+        select: { id: true, status: true, originalPrice: true, dealPrice: true },
+      });
+
+      if (!deal) {
+        throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+      }
+
+      // Check if editable
+      if (!canEditDeal(deal.status)) {
+        throw new AppError(
+          ErrorCodes.INVALID_STATE,
+          'Cannot edit deal after it has been scheduled',
+          400
+        );
+      }
+
+      // Validate price relationship if one is being updated
+      const newOriginalPrice = data.originalPrice ?? deal.originalPrice;
+      const newDealPrice = data.dealPrice ?? deal.dealPrice;
+      
+      if (newDealPrice >= newOriginalPrice) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'Deal price must be less than original price',
+          400
+        );
+      }
+
+      // Update deal
+      const updated = await tx.deal.update({
+        where: { id },
+        data,
+        select: dealSelect,
+      });
+
+      return updated;
+    });
+  }
+
+  /**
+   * Schedule a deal (DRAFT -> SCHEDULED)
+   * Sets goLiveAt and endAt, transitions to SCHEDULED state
+   */
+  async scheduleDeal(id: string, data: ScheduleDealInput) {
+    const deal = await prisma.deal.findUnique({
+      where: { id },
+      select: dealStatusSelect,
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    if (!isValidStateTransition(deal.status, 'SCHEDULED')) {
+      throw new AppError(
+        ErrorCodes.INVALID_STATE,
+        `Cannot schedule deal from ${deal.status} state`,
+        400
+      );
+    }
+
+    const goLiveAt = new Date(data.goLiveAt);
+    const endAt = new Date(data.endAt);
+
+    // Update deal with schedule and enqueue worker jobs atomically
+    return await prisma.$transaction(async (tx) => {
+      const updated = await tx.deal.update({
+        where: { id },
+        data: {
+          goLiveAt,
+          endAt,
+          status: 'SCHEDULED',
+        },
+        select: dealSelect,
+      });
+
+      // Enqueue worker jobs for state transitions
+      const queue = getDealsQueue();
+      const jobData: DealJobData = { dealId: id };
+
+      // Schedule go-live job
+      await queue.add(DealJobName.GO_LIVE, jobData, {
+        jobId: `${DealJobName.GO_LIVE}.${id}`,
+        delay: goLiveAt.getTime() - Date.now(),
+        removeOnComplete: true,
+        removeOnFail: false,
+      });
+
+      // Schedule end job
+      await queue.add(DealJobName.END, jobData, {
+        jobId: `${DealJobName.END}.${id}`,
+        delay: endAt.getTime() - Date.now(),
+        removeOnComplete: true,
+        removeOnFail: false,
+      });
+
+      return updated;
+    });
+  }
+
+  /**
+   * Unschedule a deal (SCHEDULED -> DRAFT)
+   * Removes schedule, back to draft state
+   */
+  async unscheduleDeal(id: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id },
+      select: dealStatusSelect,
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    if (!isValidStateTransition(deal.status, 'DRAFT')) {
+      throw new AppError(
+        ErrorCodes.INVALID_STATE,
+        `Cannot unschedule deal from ${deal.status} state`,
+        400
+      );
+    }
+
+    // Update deal and cancel worker jobs atomically
+    return await prisma.$transaction(async (tx) => {
+      const updated = await tx.deal.update({
+        where: { id },
+        data: {
+          status: 'DRAFT',
+          goLiveAt: null,
+          endAt: null,
+        },
+        select: dealSelect,
+      });
+
+      // Cancel scheduled worker jobs
+      const queue = getDealsQueue();
+      await queue.remove(`${DealJobName.GO_LIVE}.${id}`);
+      await queue.remove(`${DealJobName.END}.${id}`);
+
+      return updated;
+    });
+  }
+
+  /**
+   * End a deal manually (LIVE/SOLD_OUT -> ENDED)
+   * Admin or owner can end early
+   */
+  async endDeal(id: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id },
+      select: dealStatusSelect,
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    if (!isValidStateTransition(deal.status, 'ENDED')) {
+      throw new AppError(
+        ErrorCodes.INVALID_STATE,
+        `Cannot end deal from ${deal.status} state`,
+        400
+      );
+    }
+
+    return await prisma.deal.update({
+      where: { id },
+      data: { status: 'ENDED' },
+      select: dealSelect,
+    });
+  }
+
+  /**
+   * Delete a deal (only in DRAFT state)
+   */
+  async deleteDeal(id: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id },
+      select: dealStatusSelect,
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    if (deal.status !== 'DRAFT') {
+      throw new AppError(
+        ErrorCodes.INVALID_STATE,
+        'Can only delete deals in DRAFT state',
+        400
+      );
+    }
+
+    await prisma.deal.delete({ where: { id } });
+  }
+
+  /**
+   * Transition deal to LIVE (called by worker at goLiveAt time)
+   * Does not throw — worker jobs must be resilient
+   */
+  async transitionToLive(dealId: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: { id: true, status: true },
+    });
+
+    if (!deal || !isValidStateTransition(deal.status, 'LIVE')) {
+      return; // Already handled or invalid state, skip
+    }
+
+    await prisma.deal.update({
+      where: { id: dealId },
+      data: { status: 'LIVE' },
+    });
+  }
+
+  /**
+   * Transition deal to SOLD_OUT (called when stock reaches 0)
+   * Does not throw — called inside reservation transactions
+   */
+  async transitionToSoldOut(dealId: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: { id: true, status: true },
+    });
+
+    if (!deal || !isValidStateTransition(deal.status, 'SOLD_OUT')) {
+      return; // Already SOLD_OUT or invalid, skip
+    }
+
+    await prisma.deal.update({
+      where: { id: dealId },
+      data: { status: 'SOLD_OUT' },
+    });
+  }
+
+  /**
+   * Calculate new status based on a stock change.
+   * Used by adjustStock() and transitionBackToLiveIfNeeded().
+   *
+   * @param currentStatus - Deal status before the change
+   * @param oldStock      - Available stock before the change
+   * @param newStock      - Available stock after the change
+   * @param endAt         - Deal end time
+   */
+  private calculateStatusAfterStockChange(
+    currentStatus: DealStatus,
+    oldStock: number,
+    newStock: number,
+    endAt: Date | null
+  ): DealStatus | undefined {
+    // Stock restored from 0 → LIVE (only if deal hasn't ended)
+    if (oldStock === 0 && newStock > 0 && currentStatus === 'SOLD_OUT') {
+      return endAt && endAt > new Date() ? 'LIVE' : undefined;
+    }
+    // Stock depleted to 0 → SOLD_OUT
+    if (newStock === 0 && currentStatus === 'LIVE') {
+      return 'SOLD_OUT';
+    }
+    return undefined;
+  }
+
+  /**
+   * Transition deal back to LIVE when stock becomes available.
+   * Called after a reservation is cancelled or expired (Module 4).
+   * Pass oldStock = 0 because the deal is SOLD_OUT, meaning stock
+   * was 0 before the units were returned.
+   * Does not throw — safe to call inside reservation transactions.
+   */
+  async transitionBackToLiveIfNeeded(dealId: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: { id: true, status: true, availableStock: true, endAt: true },
+    });
+
+    if (!deal) return;
+
+    // oldStock is 0 by definition: deal is SOLD_OUT so stock was 0 before release
+    const newStatus = this.calculateStatusAfterStockChange(
+      deal.status,
+      0,
+      deal.availableStock,
+      deal.endAt
+    );
+
+    if (newStatus) {
+      await prisma.deal.update({
+        where: { id: dealId },
+        data: { status: newStatus },
+      });
+    }
+  }
+
+  /**
+   * Transition deal to ENDED (called by worker at endAt time)
+   * Does not throw — worker jobs must be resilient
+   */
+  async transitionToEnded(dealId: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: { id: true, status: true },
+    });
+
+    if (!deal || !isValidStateTransition(deal.status, 'ENDED')) {
+      return; // Already ended or invalid, skip
+    }
+
+    await prisma.deal.update({
+      where: { id: dealId },
+      data: { status: 'ENDED' },
+    });
+  }
+
+  /**
+   * Admin stock adjustment (manual correction with audit trail)
+   * Can be positive (add stock) or negative (remove stock)
+   * Writes to stock ledger with ADMIN_ADJUSTMENT type
+   */
+  async adjustStock(dealId: string, adminId: string, data: AdjustStockInput) {
+    const { delta, reason } = data;
+
+    return await prisma.$transaction(async (tx) => {
+      // Lock and get deal
+      const deal = await tx.deal.findUnique({
+        where: { id: dealId },
+        select: { 
+          id: true, 
+          availableStock: true, 
+          status: true,
+          endAt: true,
+          title: true,
+        },
+      });
+
+      if (!deal) {
+        throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+      }
+
+      const newStock = deal.availableStock + delta;
+
+      // Prevent negative stock
+      if (newStock < 0) {
+        throw new AppError(
+          ErrorCodes.INSUFFICIENT_STOCK,
+          `Cannot reduce stock by ${Math.abs(delta)}. Only ${deal.availableStock} available.`,
+          400
+        );
+      }
+
+      // Calculate if status should change based on stock change
+      const newStatus = this.calculateStatusAfterStockChange(
+        deal.status,
+        deal.availableStock,
+        newStock,
+        deal.endAt
+      );
+
+      // Update stock and status in one query
+      const updated = await tx.deal.update({
+        where: { id: dealId },
+        data: {
+          availableStock: newStock,
+          ...(newStatus && { status: newStatus }),
+        },
+        select: dealSelect,
+      });
+
+      // Write ledger entry
+      await tx.stockLedger.create({
+        data: {
+          dealId,
+          actorId: adminId,
+          type: 'ADMIN_ADJUSTMENT',
+          quantity: Math.abs(delta),
+          delta,
+          reason,
+        },
+      });
+
+      return updated;
+    });
+  }
+}
+
+export const dealsService = new DealsService();

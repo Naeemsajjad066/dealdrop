@@ -5,19 +5,15 @@ let redisInstance: Redis | null = null;
 
 export function getRedis(): Redis {
   if (!redisInstance) {
-    const env = getEnv();
-    redisInstance = new Redis(env.REDIS_URL);
+    redisInstance = new Redis(getEnv().REDIS_URL);
   }
   return redisInstance;
 }
 
-// For convenience, export a getter
 export const redis = new Proxy({} as Redis, {
-  get(target, prop) {
-    return getRedis()[prop as keyof Redis];
-  },
-  set(target, prop, value) {
-    getRedis()[prop as keyof Redis] = value;
-    return true;
+  get(_target, prop) {
+    const instance = getRedis();
+    const value = instance[prop as keyof Redis];
+    return typeof value === 'function' ? value.bind(instance) : value;
   },
 });

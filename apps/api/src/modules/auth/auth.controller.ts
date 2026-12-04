@@ -64,17 +64,7 @@ export async function logout(req: Request, res: Response, next: NextFunction) {
  */
 export async function me(req: Request, res: Response, next: NextFunction) {
   try {
-    const user = req.user;
-    if (!user) {
-      return res.status(401).json({ 
-        error: { 
-          code: 'UNAUTHORIZED', 
-          message: 'Not authenticated' 
-        } 
-      });
-    }
-
-    res.json({ user });
+    res.json({ user: req.user });
   } catch (error) {
     next(error);
   }
