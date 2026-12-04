@@ -1,0 +1,856 @@
+{
+  "info": {
+    "name": "DealDrop - Deals Module",
+    "_postman_id": "dealdrop-deals-v1",
+    "description": "Full test suite for the Deals module. Run folders in order: Auth → Happy Path → Error Cases.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl",    "value": "http://localhost:3000" },
+    { "key": "dealId",     "value": "" },
+    { "key": "origin",     "value": "http://localhost:5173" }
+  ],
+  "item": [
+    {
+      "name": "1 - Auth",
+      "item": [
+        {
+          "name": "Login as Deal Manager",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('has user', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.user).to.exist;",
+                  "  pm.expect(json.user.role).to.eql('DEAL_MANAGER');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"manager@dealdrop.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login as Admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('has admin role', () => {",
+                  "  pm.expect(pm.response.json().user.role).to.eql('ADMIN');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@dealdrop.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login as Customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('has customer role', () => {",
+                  "  pm.expect(pm.response.json().user.role).to.eql('CUSTOMER');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@dealdrop.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Happy Path (run in order)",
+      "item": [
+        {
+          "name": "01 Create Deal (DRAFT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('status is DRAFT', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.status).to.eql('DRAFT');",
+                  "  pm.expect(deal.goLiveAt).to.be.null;",
+                  "  pm.expect(deal.endAt).to.be.null;",
+                  "  pm.collectionVariables.set('dealId', deal.id);",
+                  "  console.log('dealId set:', deal.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"iPhone 15 Pro Flash Sale\",\n  \"description\": \"Limited time offer on the latest iPhone 15 Pro. Get it before it sells out!\",\n  \"imageUrl\": \"https://example.com/iphone15.jpg\",\n  \"originalPrice\": 199900,\n  \"dealPrice\": 149900,\n  \"initialStock\": 10,\n  \"perCustomerLimit\": 2,\n  \"holdSeconds\": 900\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "02 List Deals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('returns deals array', () => {",
+                  "  pm.expect(pm.response.json().deals).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "03 List Deals - Filter by DRAFT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('all deals are DRAFT', () => {",
+                  "  const deals = pm.response.json().deals;",
+                  "  deals.forEach(d => pm.expect(d.status).to.eql('DRAFT'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deals?status=DRAFT",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals"],
+              "query": [{ "key": "status", "value": "DRAFT" }]
+            }
+          }
+        },
+        {
+          "name": "04 Get Deal by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('correct deal returned', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.id).to.eql(pm.collectionVariables.get('dealId'));",
+                  "  pm.expect(deal.owner).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] }
+          }
+        },
+        {
+          "name": "05 Update Deal (DRAFT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('title updated', () => {",
+                  "  pm.expect(pm.response.json().deal.title).to.eql('iPhone 15 Pro MEGA Flash Sale');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"iPhone 15 Pro MEGA Flash Sale\",\n  \"dealPrice\": 139900\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] }
+          }
+        },
+        {
+          "name": "06 Schedule Deal (DRAFT → SCHEDULED)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// goLiveAt = 2 minutes from now, endAt = 2 hours from now",
+                  "const goLiveAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();",
+                  "const endAt    = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();",
+                  "pm.collectionVariables.set('goLiveAt', goLiveAt);",
+                  "pm.collectionVariables.set('endAt', endAt);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is SCHEDULED', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.status).to.eql('SCHEDULED');",
+                  "  pm.expect(deal.goLiveAt).to.not.be.null;",
+                  "  pm.expect(deal.endAt).to.not.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goLiveAt\": \"{{goLiveAt}}\",\n  \"endAt\": \"{{endAt}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/schedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "schedule"] }
+          }
+        },
+        {
+          "name": "07 Unschedule Deal (SCHEDULED → DRAFT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is back to DRAFT', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.status).to.eql('DRAFT');",
+                  "  pm.expect(deal.goLiveAt).to.be.null;",
+                  "  pm.expect(deal.endAt).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/unschedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "unschedule"] }
+          }
+        },
+        {
+          "name": "08 Re-Schedule Deal",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const goLiveAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();",
+                  "const endAt    = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();",
+                  "pm.collectionVariables.set('goLiveAt', goLiveAt);",
+                  "pm.collectionVariables.set('endAt', endAt);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is SCHEDULED', () => {",
+                  "  pm.expect(pm.response.json().deal.status).to.eql('SCHEDULED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goLiveAt\": \"{{goLiveAt}}\",\n  \"endAt\": \"{{endAt}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/schedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "schedule"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Admin Stock Adjustment",
+      "description": "Login as Admin first. Deal must be LIVE for SOLD_OUT → LIVE test.",
+      "item": [
+        {
+          "name": "Adjust Stock +10 (increase)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('stock increased', () => {",
+                  "  pm.expect(pm.response.json().deal.availableStock).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 10,\n  \"reason\": \"Additional inventory received from supplier\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Adjust Stock -5 (decrease)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('stock decreased', () => {",
+                  "  pm.expect(pm.response.json().deal.availableStock).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -5,\n  \"reason\": \"Inventory correction - damaged items removed\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Adjust Stock to 0 (LIVE → SOLD_OUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status changed to SOLD_OUT', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.availableStock).to.eql(0);",
+                  "  pm.expect(deal.status).to.eql('SOLD_OUT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -100,\n  \"reason\": \"Force SOLD_OUT for testing\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Adjust Stock +1 (SOLD_OUT → LIVE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status returned to LIVE', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.availableStock).to.be.above(0);",
+                  "  pm.expect(deal.status).to.eql('LIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 1,\n  \"reason\": \"Stock restored - testing SOLD_OUT to LIVE transition\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - End Deal",
+      "item": [
+        {
+          "name": "End Deal Early (LIVE/SOLD_OUT → ENDED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is ENDED', () => {",
+                  "  pm.expect(pm.response.json().deal.status).to.eql('ENDED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/end", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "end"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Delete Deal",
+      "item": [
+        {
+          "name": "Create Deal to Delete",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('deleteDealId', pm.response.json().deal.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Deal to be deleted\",\n  \"description\": \"This deal will be deleted in the next request\",\n  \"imageUrl\": \"https://example.com/delete-me.jpg\",\n  \"originalPrice\": 10000,\n  \"dealPrice\": 5000,\n  \"initialStock\": 5,\n  \"perCustomerLimit\": 1,\n  \"holdSeconds\": 300\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "Delete Deal (DRAFT only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/deals/{{deleteDealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{deleteDealId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 - Error Cases",
+      "item": [
+        {
+          "name": "No Cookie → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "Customer Creates Deal → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sneaky deal\",\n  \"description\": \"Customer should not be able to do this\",\n  \"imageUrl\": \"https://example.com/sneaky.jpg\",\n  \"originalPrice\": 10000,\n  \"dealPrice\": 5000,\n  \"initialStock\": 5,\n  \"perCustomerLimit\": 1,\n  \"holdSeconds\": 300\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "dealPrice >= originalPrice → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Bad Price Deal\",\n  \"description\": \"Deal price is higher than original\",\n  \"imageUrl\": \"https://example.com/bad.jpg\",\n  \"originalPrice\": 10000,\n  \"dealPrice\": 15000,\n  \"initialStock\": 5,\n  \"perCustomerLimit\": 1,\n  \"holdSeconds\": 300\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "Schedule with Past goLiveAt → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goLiveAt\": \"2020-01-01T00:00:00.000Z\",\n  \"endAt\": \"2020-01-02T00:00:00.000Z\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/schedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "schedule"] }
+          }
+        },
+        {
+          "name": "Schedule endAt before goLiveAt → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goLiveAt\": \"2027-06-01T10:00:00.000Z\",\n  \"endAt\": \"2027-06-01T08:00:00.000Z\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/schedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "schedule"] }
+          }
+        },
+        {
+          "name": "Edit Deal after Scheduled → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Should not be allowed\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] }
+          }
+        },
+        {
+          "name": "Empty PATCH body → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] }
+          }
+        },
+        {
+          "name": "Stock Adjust delta=0 → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 0,\n  \"reason\": \"Should fail\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Stock Adjust beyond available → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -99999,\n  \"reason\": \"Should fail - not enough stock\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Non-Admin Adjust Stock → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 5,\n  \"reason\": \"Manager should not be allowed\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Invalid UUID → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/deals/not-a-valid-uuid", "host": ["{{baseUrl}}"], "path": ["deals", "not-a-valid-uuid"] }
+          }
+        },
+        {
+          "name": "Deal Not Found → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/deals/00000000-0000-0000-0000-000000000000", "host": ["{{baseUrl}}"], "path": ["deals", "00000000-0000-0000-0000-000000000000"] }
+          }
+        },
+        {
+          "name": "Delete Non-DRAFT Deal → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] }
+          }
+        }
+      ]
+    }
+  ]
+}

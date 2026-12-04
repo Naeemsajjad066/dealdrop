@@ -1,7 +1,8 @@
 import { Queue, Worker } from 'bullmq';
-import { QUEUE_NAME, DEALS_QUEUE_NAME, DealJobName } from '@dealdrop/shared';
+import { QUEUE_NAME, DEALS_QUEUE_NAME, DealJobName, ReservationJobName } from '@dealdrop/shared';
 import { processGoLive } from './jobs/deal.go-live.js';
 import { processEndDeal } from './jobs/deal.end.js';
+import { processExpireReservations } from './jobs/reservation.expire.js';
 
 const connection = { url: process.env.REDIS_URL! };
 
@@ -17,7 +18,16 @@ new Worker(
   { connection }
 );
 
-// Deals queue (go-live, end)
+// Deals queue (go-live, end, reservation expiry)
+const dealsQueue = new Queue(DEALS_QUEUE_NAME, { connection });
+
+// Register repeating expiry scan — runs every 30 seconds
+await dealsQueue.upsertJobScheduler(
+  ReservationJobName.EXPIRE,
+  { every: 30000 },
+  { name: ReservationJobName.EXPIRE }
+);
+
 new Worker(
   DEALS_QUEUE_NAME,
   async (job) => {
@@ -26,6 +36,8 @@ new Worker(
         return processGoLive(job);
       case DealJobName.END:
         return processEndDeal(job);
+      case ReservationJobName.EXPIRE:
+        return processExpireReservations();
       default:
         console.warn(`[deals] Unknown job: ${job.name}`);
     }

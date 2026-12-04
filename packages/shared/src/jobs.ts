@@ -14,3 +14,12 @@ export type DealJobName = (typeof DealJobName)[keyof typeof DealJobName];
 export interface DealJobData {
   dealId: string;
 }
+
+/**
+ * BullMQ job names for the reservations queue
+ */
+export const ReservationJobName = {
+  EXPIRE: 'reservation.expire',
+} as const;
+
+export type ReservationJobName = (typeof ReservationJobName)[keyof typeof ReservationJobName];

@@ -1,0 +1,949 @@
+{
+  "info": {
+    "name": "DealDrop - Reservations Module",
+    "_postman_id": "dealdrop-reservations-v1",
+    "description": "Full test suite for the Reservations module.\n\nPREREQUISITES:\n1. A LIVE deal exists with availableStock > 0 (run Deals collection first)\n2. Run folders in order: Auth → Happy Path → Idempotency → Role Checks → Error Cases\n\nCOLLECTION VARIABLES (auto-set by test scripts):\n- dealId: set manually before running (copy from Deals collection)\n- reservationId: auto-set after create\n- idempotencyKey: auto-generated per request",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl",        "value": "http://localhost:3000" },
+    { "key": "origin",         "value": "http://localhost:5173" },
+    { "key": "dealId",         "value": "",  "description": "Set this to a LIVE deal ID before running" },
+    { "key": "reservationId",  "value": "",  "description": "Auto-set after Create Reservation" }
+  ],
+  "item": [
+    {
+      "name": "1 - Auth",
+      "description": "Login as each role. Cookies are managed automatically by Postman.",
+      "item": [
+        {
+          "name": "Login as Customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('role is CUSTOMER', () => {",
+                  "  pm.expect(pm.response.json().user.role).to.eql('CUSTOMER');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@dealdrop.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login as Deal Manager",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('role is DEAL_MANAGER', () => {",
+                  "  pm.expect(pm.response.json().user.role).to.eql('DEAL_MANAGER');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"manager@dealdrop.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login as Admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('role is ADMIN', () => {",
+                  "  pm.expect(pm.response.json().user.role).to.eql('ADMIN');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@dealdrop.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Happy Path (run in order as Customer)",
+      "description": "Login as Customer before running this folder.",
+      "item": [
+        {
+          "name": "01 Create Reservation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Generate a unique idempotency key for this request",
+                  "pm.collectionVariables.set('idempotencyKey', 'test-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('reservation is HELD', () => {",
+                  "  const r = pm.response.json().reservation;",
+                  "  pm.expect(r.status).to.eql('HELD');",
+                  "  pm.expect(r.quantity).to.eql(1);",
+                  "  pm.expect(r.expiresAt).to.be.a('string');",
+                  "  pm.expect(r.deal).to.exist;",
+                  "  pm.expect(r.user).to.exist;",
+                  "  pm.collectionVariables.set('reservationId', r.id);",
+                  "  console.log('reservationId set:', r.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "02 Get Reservation by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('correct reservation returned', () => {",
+                  "  const r = pm.response.json().reservation;",
+                  "  pm.expect(r.id).to.eql(pm.collectionVariables.get('reservationId'));",
+                  "  pm.expect(r.status).to.eql('HELD');",
+                  "  pm.expect(r.deal).to.exist;",
+                  "  pm.expect(r.user).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations", "{{reservationId}}"]
+            }
+          }
+        },
+        {
+          "name": "03 List My Reservations (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('returns array scoped to customer', () => {",
+                  "  const list = pm.response.json().reservations;",
+                  "  pm.expect(list).to.be.an('array');",
+                  "  pm.expect(list.length).to.be.above(0);",
+                  "  // All reservations must belong to the logged-in customer",
+                  "  const myId = list[0].userId;",
+                  "  list.forEach(r => pm.expect(r.userId).to.eql(myId));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/reservations", "host": ["{{baseUrl}}"], "path": ["reservations"] }
+          }
+        },
+        {
+          "name": "04 List Reservations - Filter by dealId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('all results match dealId filter', () => {",
+                  "  const list = pm.response.json().reservations;",
+                  "  const dealId = pm.collectionVariables.get('dealId');",
+                  "  list.forEach(r => pm.expect(r.dealId).to.eql(dealId));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations?dealId={{dealId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations"],
+              "query": [{ "key": "dealId", "value": "{{dealId}}" }]
+            }
+          }
+        },
+        {
+          "name": "05 List Reservations - Filter by status=HELD",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('all results are HELD', () => {",
+                  "  const list = pm.response.json().reservations;",
+                  "  list.forEach(r => pm.expect(r.status).to.eql('HELD'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations?status=HELD",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations"],
+              "query": [{ "key": "status", "value": "HELD" }]
+            }
+          }
+        },
+        {
+          "name": "06 Cancel Reservation (HELD → CANCELLED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is CANCELLED', () => {",
+                  "  const r = pm.response.json().reservation;",
+                  "  pm.expect(r.status).to.eql('CANCELLED');",
+                  "  pm.expect(r.id).to.eql(pm.collectionVariables.get('reservationId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/cancel",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations", "{{reservationId}}", "cancel"]
+            }
+          }
+        },
+        {
+          "name": "07 Verify Stock Returned After Cancel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('availableStock is positive after cancel', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.availableStock).to.be.above(0);",
+                  "  console.log('Stock after cancel:', deal.availableStock, '| Status:', deal.status);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Idempotency Tests (as Customer)",
+      "description": "Tests that duplicate requests return the stored response without creating a second reservation.",
+      "item": [
+        {
+          "name": "Create Reservation (original)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Fixed key — same key will be reused in next request",
+                  "pm.collectionVariables.set('idempotencyKey', 'idempotency-test-fixed-key-001');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('idempotentReservationId', pm.response.json().reservation.id);",
+                  "console.log('Original reservationId:', pm.response.json().reservation.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "Replay Same Request (same key + same body)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Reuse the same fixed key",
+                  "pm.collectionVariables.set('idempotencyKey', 'idempotency-test-fixed-key-001');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('returns same status as original (201)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "pm.test('same reservation ID returned — no duplicate created', () => {",
+                  "  const returned = pm.response.json().reservation;",
+                  "  const original = pm.collectionVariables.get('idempotentReservationId');",
+                  "  pm.expect(returned.id).to.eql(original);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "Same Key Different Body → 422",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', 'idempotency-test-fixed-key-001');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('422 Unprocessable — key reused with different body', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('error code is DUPLICATE_REQUEST', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('DUPLICATE_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 2\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Role Checks",
+      "description": "Verify role-scoped access. Switch cookies between requests.",
+      "item": [
+        {
+          "name": "Manager Lists All Reservations on Own Deal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('returns reservations array', () => {",
+                  "  pm.expect(pm.response.json().reservations).to.be.an('array');",
+                  "  console.log('Manager sees', pm.response.json().reservations.length, 'reservation(s)');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations?dealId={{dealId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations"],
+              "query": [{ "key": "dealId", "value": "{{dealId}}" }]
+            }
+          }
+        },
+        {
+          "name": "Manager Gets Single Reservation on Own Deal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('reservation returned', () => {",
+                  "  pm.expect(pm.response.json().reservation).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations", "{{reservationId}}"]
+            }
+          }
+        },
+        {
+          "name": "Admin Lists All Reservations (no scope)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('admin sees all', () => {",
+                  "  const list = pm.response.json().reservations;",
+                  "  pm.expect(list).to.be.an('array');",
+                  "  console.log('Admin sees', list.length, 'total reservation(s)');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/reservations", "host": ["{{baseUrl}}"], "path": ["reservations"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Error Cases",
+      "description": "These can be run independently. Some require a specific deal/reservation state.",
+      "item": [
+        {
+          "name": "No Cookie → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "no-auth-test" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "Manager Tries to Reserve → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('error code is FORBIDDEN', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "manager-reserve-test" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "Missing Idempotency-Key → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('400 Bad Request', () => pm.response.to.have.status(400));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "quantity = 0 → 400 (Zod validation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('400 Bad Request', () => pm.response.to.have.status(400));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "qty-zero-test" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 0\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "quantity exceeds perCustomerLimit → 400",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": ["pm.collectionVariables.set('idempotencyKey', 'limit-test-' + Date.now());"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('error code is LIMIT_REACHED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('LIMIT_REACHED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 999\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "Reserve on Non-LIVE Deal → 400",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": ["pm.collectionVariables.set('idempotencyKey', 'non-live-test-' + Date.now());"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('error code is DEAL_NOT_LIVE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('DEAL_NOT_LIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/00000000-0000-0000-0000-000000000000/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "00000000-0000-0000-0000-000000000000", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "Cancel Already-Cancelled Reservation → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('error code is INVALID_STATE', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_STATE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{origin}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{reservationId}}/cancel",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations", "{{reservationId}}", "cancel"]
+            }
+          }
+        },
+        {
+          "name": "Customer Gets Another Customer's Reservation → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('404 Not Found — another user resource returns 404 not 403', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/00000000-0000-0000-0000-000000000000",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations", "00000000-0000-0000-0000-000000000000"]
+            }
+          }
+        },
+        {
+          "name": "Invalid UUID on Reservation → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('400 Bad Request', () => pm.response.to.have.status(400));"] }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/not-a-uuid",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations", "not-a-uuid"]
+            }
+          }
+        },
+        {
+          "name": "Invalid status filter → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('400 Bad Request', () => pm.response.to.have.status(400));"] }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reservations?status=INVALID_STATUS",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations"],
+              "query": [{ "key": "status", "value": "INVALID_STATUS" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 - SOLD_OUT ↔ LIVE Transition via Reserve + Cancel",
+      "description": "Tests the full SOLD_OUT → LIVE flow triggered by releasing stock via cancel.\n\nPREREQUISITE: Deal must be LIVE with availableStock > 0.\nRun as: Admin (adjust stock) + Customer (reserve/cancel).",
+      "item": [
+        {
+          "name": "Step 1 (Admin): Drain Stock to 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('stockBeforeDrain', pm.response.json().deal.availableStock);",
+                  "console.log('Stock after drain:', pm.response.json().deal.availableStock);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin",       "value": "{{origin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -99,\n  \"reason\": \"Drain stock to 1 for SOLD_OUT transition test\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "adjust-stock"]
+            }
+          }
+        },
+        {
+          "name": "Step 2 (Customer): Reserve Last Unit → Deal goes SOLD_OUT",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": ["pm.collectionVariables.set('idempotencyKey', 'soldout-test-' + Date.now());"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('lastUnitReservationId', pm.response.json().reservation.id);",
+                  "console.log('Last unit reserved, reservation:', pm.response.json().reservation.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",    "value": "application/json" },
+              { "key": "Origin",          "value": "{{origin}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}", "reservations"]
+            }
+          }
+        },
+        {
+          "name": "Step 3: Verify Deal is SOLD_OUT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('deal is SOLD_OUT with 0 stock', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.status).to.eql('SOLD_OUT');",
+                  "  pm.expect(deal.availableStock).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}"]
+            }
+          }
+        },
+        {
+          "name": "Step 4 (Customer): Cancel Last Unit → Deal returns LIVE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('reservation is CANCELLED', () => {",
+                  "  pm.expect(pm.response.json().reservation.status).to.eql('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{origin}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/reservations/{{lastUnitReservationId}}/cancel",
+              "host": ["{{baseUrl}}"],
+              "path": ["reservations", "{{lastUnitReservationId}}", "cancel"]
+            }
+          }
+        },
+        {
+          "name": "Step 5: Verify Deal is LIVE again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('deal returned to LIVE with stock > 0', () => {",
+                  "  const deal = pm.response.json().deal;",
+                  "  pm.expect(deal.status).to.eql('LIVE');",
+                  "  pm.expect(deal.availableStock).to.be.above(0);",
+                  "  console.log('SOLD_OUT → LIVE confirmed. Stock:', deal.availableStock);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deals/{{dealId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["deals", "{{dealId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
