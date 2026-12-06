@@ -1,5 +1,6 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import swaggerUi from 'swagger-ui-express';
 import { prisma } from '@dealdrop/db';
 import { 
   requestIdMiddleware, 
@@ -10,6 +11,7 @@ import {
   notFoundHandler 
 } from './middleware/index.js';
 import { redis } from './lib/redis.js';
+import { swaggerSpec } from './lib/swagger.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
 import dealsRoutes from './modules/deals/deals.routes.js';
@@ -25,7 +27,38 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(sessionMiddleware);
 
-// Health check endpoint
+/**
+ * @swagger
+ * /health:
+ *   get:
+ *     summary: Service health check
+ *     description: >
+ *       Pings PostgreSQL (SELECT 1) and Redis (PING).
+ *       Returns 503 if either dependency is unavailable.
+ *     tags: [Health]
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: All dependencies healthy
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: ok
+ *       503:
+ *         description: One or more dependencies unavailable
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: unavailable
+ */
 app.get('/health', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
@@ -35,6 +68,28 @@ app.get('/health', async (_req, res) => {
     res.status(503).json({ status: 'unavailable' });
   }
 });
+
+// ── OpenAPI spec + Swagger UI ────────────────────────────────────────────────
+// GET /openapi.json  — raw spec file (importable into Postman, Insomnia, etc.)
+app.get('/openapi.json', (_req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(swaggerSpec);
+});
+
+// GET /docs          — Swagger UI (interactive browser)
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+  customSiteTitle: 'DealDrop API Docs',
+  swaggerOptions: {
+    // Persist auth cookie across page refreshes in the UI
+    persistAuthorization: true,
+    // Show request duration
+    displayRequestDuration: true,
+    // Expand operations by tag on load
+    docExpansion: 'list',
+    // Show schemas section expanded
+    defaultModelsExpandDepth: 2,
+  },
+}));
 
 // Routes
 app.use('/auth', authRoutes);

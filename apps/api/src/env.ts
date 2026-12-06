@@ -10,6 +10,9 @@ const envSchema = z.object({
   // Server
   API_PORT: z.string().default('3000').transform(Number),
   APP_ORIGIN: z.string().url().default('http://localhost:5173'),
+  // Extra origin allowed for Swagger UI (served from the API itself).
+  // Defaults to the API's own base URL. Set to empty string to disable.
+  SWAGGER_ORIGIN: z.string().default('http://localhost:3000'),
   
   // Session
   SESSION_TTL_HOURS: z.string().default('8').transform(Number),

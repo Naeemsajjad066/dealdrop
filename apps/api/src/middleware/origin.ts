@@ -3,12 +3,17 @@ import { AppError, ErrorCodes } from '@dealdrop/shared';
 import { getEnv } from '../env.js';
 
 /**
- * Origin check middleware for CSRF protection
- * Verifies Origin header matches APP_ORIGIN for state-changing requests
- * Use on POST, PUT, PATCH, DELETE routes
+ * Origin check middleware for CSRF protection.
+ * Verifies the Origin header matches one of the allowed origins for
+ * state-changing requests (POST, PUT, PATCH, DELETE).
+ *
+ * Allowed origins:
+ *   - APP_ORIGIN    — the React frontend (default http://localhost:5173)
+ *   - SWAGGER_ORIGIN — the Swagger UI served by the API itself
+ *                      (default http://localhost:3000, set to "" to disable)
  */
 export function checkOrigin(req: Request, res: Response, next: NextFunction) {
-  // Skip for GET and HEAD requests (safe methods)
+  // Safe methods never carry CSRF risk — skip the check entirely.
   if (req.method === 'GET' || req.method === 'HEAD') {
     return next();
   }
@@ -24,9 +29,10 @@ export function checkOrigin(req: Request, res: Response, next: NextFunction) {
     );
   }
 
-  // Compare origin with allowed APP_ORIGIN
-  const allowedOrigin = env.APP_ORIGIN;
-  if (origin !== allowedOrigin) {
+  // Build the set of allowed origins, filtering out any empty strings.
+  const allowed = [env.APP_ORIGIN, env.SWAGGER_ORIGIN].filter(Boolean);
+
+  if (!allowed.includes(origin)) {
     throw new AppError(
       ErrorCodes.FORBIDDEN,
       'Origin not allowed',
