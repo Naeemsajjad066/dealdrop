@@ -69,6 +69,31 @@ app.get('/health', async (_req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /time:
+ *   get:
+ *     summary: Server time
+ *     description: Returns the current server UTC timestamp. Used by the frontend to compute a clock offset for accurate countdowns.
+ *     tags: [Health]
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Current server time
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 now:
+ *                   type: string
+ *                   format: date-time
+ *                   example: "2026-12-06T16:00:00.000Z"
+ */
+app.get('/time', (_req, res) => {
+  res.json({ now: new Date().toISOString() });
+});
+
 // ── OpenAPI spec + Swagger UI ────────────────────────────────────────────────
 // GET /openapi.json  — raw spec file (importable into Postman, Insomnia, etc.)
 app.get('/openapi.json', (_req, res) => {

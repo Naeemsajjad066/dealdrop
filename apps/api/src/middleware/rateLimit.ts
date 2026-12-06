@@ -17,31 +17,39 @@ export function rateLimit(options: RateLimitOptions) {
 
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      // Use IP address or user ID as identifier
       const identifier = req.user?.id || req.ip || 'unknown';
       const key = `${keyPrefix}:${identifier}`;
       const now = Date.now();
       const windowStart = now - windowMs;
+      const member = `${now}`;
 
-      // Remove old entries and add current request
+      // Prune old entries and check current count BEFORE adding this attempt
       await redis
         .multi()
         .zremrangebyscore(key, 0, windowStart)
-        .zadd(key, now, `${now}`)
-        .zcard(key)
         .expire(key, Math.ceil(windowMs / 1000))
         .exec();
 
-      // Get request count
       const count = await redis.zcard(key);
 
-      if (count > maxRequests) {
+      if (count >= maxRequests) {
         throw new AppError(
           ErrorCodes.RATE_LIMITED,
           'Too many requests, please try again later',
           429
         );
       }
+
+      // Add the attempt now — remove it on success so only failures are counted
+      await redis.zadd(key, now, member);
+
+      res.on('finish', () => {
+        // If the response was successful (2xx), remove this entry so it
+        // doesn't count toward the failed-attempt window
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          redis.zrem(key, member).catch(() => {/* best effort */});
+        }
+      });
 
       next();
     } catch (error) {

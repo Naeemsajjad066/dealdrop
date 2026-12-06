@@ -38,9 +38,17 @@ export function useRegisterMutation() {
 export function useLogoutMutation() {
   return useMutation({
     mutationFn: logout,
+    onMutate: () => {
+      // Immediately clear the me query so SessionProvider sees 'unauthenticated'
+      globalQueryClient.removeQueries({ queryKey: authKeys.me });
+    },
     onSettled: () => {
-      // Clear everything regardless of success or failure
+      // Full cache clear after the request completes
       globalQueryClient.clear();
+      // Hard-navigate to /login so there is no stale-session window between
+      // the cache clear and the router re-rendering. Using window.location
+      // ensures a clean React re-mount — no stale state from the previous session.
+      window.location.href = '/login';
     },
   });
 }

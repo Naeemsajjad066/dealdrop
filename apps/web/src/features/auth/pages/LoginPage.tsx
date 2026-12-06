@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, startTransition } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -39,9 +39,21 @@ export function LoginPage() {
 
     mutate(data, {
       onSuccess: (result) => {
-        const target =
-          returnTo && returnTo.startsWith('/') ? returnTo : landingForRole(result.user.role);
-        navigate(target, { replace: true });
+        const role = result.user.role;
+        const isStaffPath = returnTo?.startsWith('/staff');
+        const isStaffUser = role === 'ADMIN' || role === 'DEAL_MANAGER';
+
+        let target: string;
+        if (returnTo && returnTo.startsWith('/') && !(isStaffPath && !isStaffUser)) {
+          target = returnTo;
+        } else {
+          target = landingForRole(role);
+        }
+        // Wrap in startTransition so the cache update from setQueryData
+        // propagates to useMe before the router re-renders the new route
+        startTransition(() => {
+          navigate(target, { replace: true });
+        });
       },
       onError: (err) => {
         if (isErrorCode(err, 'RATE_LIMITED')) {

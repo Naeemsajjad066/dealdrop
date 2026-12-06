@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { LogOut, User } from 'lucide-react';
-import { toast } from 'sonner';
 import { useSession } from '@/features/auth/session';
 import { useLogoutMutation } from '@/features/auth/hooks';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -25,9 +24,7 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
   const logout = useLogoutMutation();
 
   function handleLogout() {
-    logout.mutate(undefined, {
-      onSuccess: () => toast.success('Signed out.'),
-    });
+    logout.mutate(undefined);
   }
 
   return (

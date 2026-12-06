@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { LogOut, Menu, X, LayoutList, BookOpen, Users } from 'lucide-react';
-import { toast } from 'sonner';
 import { useSession } from '@/features/auth/session';
 import { useLogoutMutation } from '@/features/auth/hooks';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -32,9 +31,7 @@ export function StaffLayout({ children }: StaffLayoutProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   function handleLogout() {
-    logout.mutate(undefined, {
-      onSuccess: () => toast.success('Signed out.'),
-    });
+    logout.mutate(undefined);
   }
 
   const visibleItems = NAV_ITEMS.filter(

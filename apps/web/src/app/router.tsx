@@ -10,9 +10,12 @@ import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
 import { NotFoundPage } from '@/features/auth/pages/NotFoundPage';
 import { Skeleton } from '@/components/ui/skeleton';
 
-/** Sends staff (admin/manager) who land on "/" straight to /staff/deals. */
+/** Sends staff (admin/manager) who land on "/" straight to /staff/deals.
+    Waits for session to be fully resolved before acting — avoids stale-cache redirects. */
 function StaffRedirect({ children }: { children: React.ReactNode }) {
-  const { user } = useSession();
+  const { user, status } = useSession();
+  // Don't act on stale data — wait for the session query to settle
+  if (status === 'loading') return null;
   if (user && user.role !== 'CUSTOMER') {
     return <Navigate to="/staff/deals" replace />;
   }
