@@ -3,6 +3,7 @@ import { QUEUE_NAME, DEALS_QUEUE_NAME, DealJobName, ReservationJobName } from '@
 import { processGoLive } from './jobs/deal.go-live.js';
 import { processEndDeal } from './jobs/deal.end.js';
 import { processExpireReservations } from './jobs/reservation.expire.js';
+import { processPaymentCheck } from './jobs/payment.check.js';
 
 const connection = { url: process.env.REDIS_URL! };
 
@@ -18,14 +19,21 @@ new Worker(
   { connection }
 );
 
-// Deals queue (go-live, end, reservation expiry)
+// Deals queue (go-live, end, reservation expiry, payment check)
 const dealsQueue = new Queue(DEALS_QUEUE_NAME, { connection });
 
-// Register repeating expiry scan — runs every 30 seconds
+// Expire overdue HELD reservations every 30 seconds
 await dealsQueue.upsertJobScheduler(
   ReservationJobName.EXPIRE,
   { every: 30000 },
   { name: ReservationJobName.EXPIRE }
+);
+
+// Poll PAYMENT_PENDING reservations every 15 seconds
+await dealsQueue.upsertJobScheduler(
+  ReservationJobName.PAYMENT_CHECK,
+  { every: 15000 },
+  { name: ReservationJobName.PAYMENT_CHECK }
 );
 
 new Worker(
@@ -38,6 +46,8 @@ new Worker(
         return processEndDeal(job);
       case ReservationJobName.EXPIRE:
         return processExpireReservations();
+      case ReservationJobName.PAYMENT_CHECK:
+        return processPaymentCheck();
       default:
         console.warn(`[deals] Unknown job: ${job.name}`);
     }

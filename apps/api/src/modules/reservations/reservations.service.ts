@@ -78,10 +78,20 @@ export class ReservationsService {
 
       if (!deal) {
         await rejectWith(404, ErrorCodes.NOT_FOUND, 'Deal not found');
-        return; // unreachable but satisfies TypeScript
+        return;
       }
 
-      // 3. Check deal is LIVE
+      // 3. Check deal status — give specific error per status
+      if (deal.status === 'SOLD_OUT') {
+        await rejectWith(400, ErrorCodes.SOLD_OUT, 'Deal is sold out');
+        return;
+      }
+
+      if (deal.status === 'ENDED') {
+        await rejectWith(400, ErrorCodes.DEAL_NOT_LIVE, 'Deal has ended');
+        return;
+      }
+
       if (deal.status !== 'LIVE') {
         await rejectWith(400, ErrorCodes.DEAL_NOT_LIVE, 'Deal is not currently live');
         return;

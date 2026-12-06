@@ -1,0 +1,706 @@
+{
+  "info": {
+    "name": "DealDrop — Full Backend Test Suite",
+    "_postman_id": "dealdrop-full-v1",
+    "description": "Complete end-to-end test of every backend endpoint from auth to payment.\n\nRUN ORDER:\n1 → Auth\n2 → Users (Admin)\n3 → Deals Lifecycle\n4 → Reservations\n5 → Payments — Happy Path\n6 → Payments — Card Scenarios\n7 → Error & Auth Checks\n\nAll dealId, reservationId and cookies are set automatically by test scripts.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl",          "value": "http://localhost:3000" },
+    { "key": "origin",           "value": "http://localhost:5173" },
+    { "key": "dealId",           "value": "" },
+    { "key": "reservationId",    "value": "" },
+    { "key": "idempotencyKey",   "value": "" },
+    { "key": "createdUserId",    "value": "" }
+  ],
+  "item": [
+
+    {
+      "name": "1 — Auth",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] } }
+        },
+        {
+          "name": "Register New Customer",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201));", "pm.test('role is CUSTOMER', () => pm.expect(pm.response.json().user.role).to.eql('CUSTOMER'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Test Customer\",\n  \"email\": \"testcustomer@example.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          }
+        },
+        {
+          "name": "Register Duplicate Email → 409",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('409 Conflict', () => pm.response.to.have.status(409));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Test Customer\",\n  \"email\": \"testcustomer@example.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          }
+        },
+        {
+          "name": "Login as Admin",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('role is ADMIN', () => pm.expect(pm.response.json().user.role).to.eql('ADMIN'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login Wrong Password → 401",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@dealdrop.com\",\n  \"password\": \"wrongpassword\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "GET /auth/me (Admin)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('returns user', () => pm.expect(pm.response.json().user).to.exist);"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] } }
+        },
+        {
+          "name": "Logout Admin",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{origin}}" }],
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] }
+          }
+        },
+        {
+          "name": "GET /auth/me After Logout → 401",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('401 after logout', () => pm.response.to.have.status(401));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] } }
+        },
+        {
+          "name": "Login as Deal Manager",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('role is DEAL_MANAGER', () => pm.expect(pm.response.json().user.role).to.eql('DEAL_MANAGER'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"manager@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Login as Customer",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('role is CUSTOMER', () => pm.expect(pm.response.json().user.role).to.eql('CUSTOMER'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "2 — Users (Admin only)",
+      "description": "Login as Admin before running this folder.",
+      "item": [
+        {
+          "name": "Login as Admin",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "List All Users",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('returns array', () => pm.expect(pm.response.json().users).to.be.an('array'));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] } }
+        },
+        {
+          "name": "Create Staff User (Deal Manager)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201));", "pm.test('role is DEAL_MANAGER', () => pm.expect(pm.response.json().user.role).to.eql('DEAL_MANAGER'));", "pm.collectionVariables.set('createdUserId', pm.response.json().user.id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"New Manager\",\n  \"email\": \"newmanager@dealdrop.com\",\n  \"password\": \"password123\",\n  \"role\": \"DEAL_MANAGER\"\n}" },
+            "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] }
+          }
+        },
+        {
+          "name": "Get Single User",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/{{createdUserId}}", "host": ["{{baseUrl}}"], "path": ["users", "{{createdUserId}}"] }
+          }
+        },
+        {
+          "name": "Deactivate User",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('isActive is false', () => pm.expect(pm.response.json().user.isActive).to.be.false);"] } }],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": false\n}" },
+            "url": { "raw": "{{baseUrl}}/users/{{createdUserId}}", "host": ["{{baseUrl}}"], "path": ["users", "{{createdUserId}}"] }
+          }
+        },
+        {
+          "name": "Customer Tries to List Users → 403",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] } }
+        }
+      ]
+    },
+
+    {
+      "name": "3 — Deals Lifecycle",
+      "description": "Login as Deal Manager first. Covers DRAFT → SCHEDULED → (auto) LIVE → ENDED.",
+      "item": [
+        {
+          "name": "Login as Deal Manager",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"manager@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Create Deal (DRAFT)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201));", "const deal = pm.response.json().deal;", "pm.test('status is DRAFT', () => pm.expect(deal.status).to.eql('DRAFT'));", "pm.test('goLiveAt is null', () => pm.expect(deal.goLiveAt).to.be.null);", "pm.collectionVariables.set('dealId', deal.id);", "console.log('dealId:', deal.id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"iPhone 15 Pro Flash Sale\",\n  \"description\": \"Limited time offer on the latest iPhone.\",\n  \"imageUrl\": \"https://example.com/iphone15.jpg\",\n  \"originalPrice\": 199900,\n  \"dealPrice\": 149900,\n  \"initialStock\": 10,\n  \"perCustomerLimit\": 2,\n  \"holdSeconds\": 900\n}" },
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "List Deals",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('returns array', () => pm.expect(pm.response.json().deals).to.be.an('array'));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] } }
+        },
+        {
+          "name": "Get Deal by ID",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('correct id', () => pm.expect(pm.response.json().deal.id).to.eql(pm.collectionVariables.get('dealId')));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] } }
+        },
+        {
+          "name": "Update Deal (DRAFT)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('title updated', () => pm.expect(pm.response.json().deal.title).to.eql('iPhone 15 Pro MEGA Flash Sale'));"] } }],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"iPhone 15 Pro MEGA Flash Sale\",\n  \"dealPrice\": 139900\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] }
+          }
+        },
+        {
+          "name": "Schedule Deal (DRAFT → SCHEDULED)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('goLiveAt', new Date(Date.now() + 90000).toISOString());", "pm.collectionVariables.set('endAt', new Date(Date.now() + 7200000).toISOString());"] }
+            },
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('status is SCHEDULED', () => pm.expect(pm.response.json().deal.status).to.eql('SCHEDULED'));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"goLiveAt\": \"{{goLiveAt}}\",\n  \"endAt\": \"{{endAt}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/schedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "schedule"] }
+          }
+        },
+        {
+          "name": "Edit After Scheduled → 400",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('400 Bad Request', () => pm.response.to.have.status(400));"] } }],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Should fail\"\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] }
+          }
+        },
+        {
+          "name": "Unschedule Deal (SCHEDULED → DRAFT)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('back to DRAFT', () => pm.expect(pm.response.json().deal.status).to.eql('DRAFT'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{origin}}" }],
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/unschedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "unschedule"] }
+          }
+        },
+        {
+          "name": "Re-Schedule (1 min from now)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('goLiveAt', new Date(Date.now() + 60000).toISOString());", "pm.collectionVariables.set('endAt', new Date(Date.now() + 7200000).toISOString());"] }
+            },
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('SCHEDULED', () => pm.expect(pm.response.json().deal.status).to.eql('SCHEDULED'));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"goLiveAt\": \"{{goLiveAt}}\",\n  \"endAt\": \"{{endAt}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/schedule", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "schedule"] }
+          }
+        },
+        {
+          "name": "⏳ Wait 90s then GET Deal — verify LIVE",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "const s = pm.response.json().deal.status;", "pm.test('LIVE (run after 90s)', () => pm.expect(s).to.eql('LIVE'));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] } }
+        },
+        {
+          "name": "Admin: Adjust Stock +10",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "console.log('stock now:', pm.response.json().deal.availableStock);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"delta\": 10,\n  \"reason\": \"Additional inventory received\"\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Admin: Drain Stock to 1 (for SOLD_OUT test)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "console.log('stock after drain:', pm.response.json().deal.availableStock);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"delta\": -19,\n  \"reason\": \"Drain to 1 for testing\"\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "4 — Reservations",
+      "description": "Login as Customer. Deal must be LIVE with stock > 0.",
+      "item": [
+        {
+          "name": "Login as Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Create Reservation (HELD)",
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'reserve-' + Date.now());"] } },
+            { "listen": "test", "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201));", "const r = pm.response.json().reservation;", "pm.test('status HELD', () => pm.expect(r.status).to.eql('HELD'));", "pm.test('expiresAt set', () => pm.expect(r.expiresAt).to.be.a('string'));", "pm.collectionVariables.set('reservationId', r.id);", "console.log('reservationId:', r.id);"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Replay Same Request (Idempotency) — same reservation returned",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('same reservation returned', () => {", "  const r = pm.response.json().reservation;", "  pm.expect(r.id).to.eql(pm.collectionVariables.get('reservationId'));", "});"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Same Key Different Body → 422",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('422 DUPLICATE_REQUEST', () => pm.response.to.have.status(422));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 2\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Get Reservation by ID",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('status HELD', () => pm.expect(pm.response.json().reservation.status).to.eql('HELD'));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations/{{reservationId}}", "host": ["{{baseUrl}}"], "path": ["reservations", "{{reservationId}}"] } }
+        },
+        {
+          "name": "List My Reservations",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('array returned', () => pm.expect(pm.response.json().reservations).to.be.an('array'));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations", "host": ["{{baseUrl}}"], "path": ["reservations"] } }
+        },
+        {
+          "name": "Exceed Per-Customer Limit → 400 LIMIT_REACHED",
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'limit-test-' + Date.now());"] } },
+            { "listen": "test", "script": { "exec": ["pm.test('400 LIMIT_REACHED', () => pm.response.to.have.status(400));", "pm.test('code LIMIT_REACHED', () => pm.expect(pm.response.json().error.code).to.eql('LIMIT_REACHED'));"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 2\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Reserve Last Unit (triggers SOLD_OUT)",
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'lastunit-' + Date.now());"] } },
+            { "listen": "test", "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('lastReservationId', pm.response.json().reservation.id);"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Verify Deal is SOLD_OUT",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('SOLD_OUT', () => pm.expect(pm.response.json().deal.status).to.eql('SOLD_OUT'));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] } }
+        },
+        {
+          "name": "Cancel Last Reservation → Deal returns LIVE",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('CANCELLED', () => pm.expect(pm.response.json().reservation.status).to.eql('CANCELLED'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{origin}}" }],
+            "url": { "raw": "{{baseUrl}}/reservations/{{lastReservationId}}/cancel", "host": ["{{baseUrl}}"], "path": ["reservations", "{{lastReservationId}}", "cancel"] }
+          }
+        },
+        {
+          "name": "Verify Deal is LIVE again",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('LIVE again', () => pm.expect(pm.response.json().deal.status).to.eql('LIVE'));", "console.log('SOLD_OUT → LIVE confirmed');"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/deals/{{dealId}}", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}"] } }
+        },
+        {
+          "name": "Cancel Already-Cancelled → 400 INVALID_STATE",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('400 INVALID_STATE', () => pm.response.to.have.status(400));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{origin}}" }],
+            "url": { "raw": "{{baseUrl}}/reservations/{{lastReservationId}}/cancel", "host": ["{{baseUrl}}"], "path": ["reservations", "{{lastReservationId}}", "cancel"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "5 — Payments: Happy Path (Approved Card)",
+      "description": "Login as Customer. Uses card 4242 4242 4242 4242 → APPROVED.",
+      "item": [
+        {
+          "name": "Login as Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Reserve 1 Unit",
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'pay-happy-reserve-' + Date.now());"] } },
+            { "listen": "test", "script": { "exec": ["pm.test('201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('reservationId', pm.response.json().reservation.id);"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Pay — Approved Card (4242 4242 4242 4242)",
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'pay-approved-' + Date.now());"] } },
+            { "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "pm.test('status CONFIRMED', () => pm.expect(pm.response.json().reservation.status).to.eql('CONFIRMED'));", "console.log('Payment APPROVED, reservation CONFIRMED ✅');"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"cardNumber\": \"4242424242424242\"\n}" },
+            "url": { "raw": "{{baseUrl}}/reservations/{{reservationId}}/pay", "host": ["{{baseUrl}}"], "path": ["reservations", "{{reservationId}}", "pay"] }
+          }
+        },
+        {
+          "name": "Replay Pay Request — same response returned",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('replay returns 200', () => pm.response.to.have.status(200));", "pm.test('still CONFIRMED', () => pm.expect(pm.response.json().reservation.status).to.eql('CONFIRMED'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"cardNumber\": \"4242424242424242\"\n}" },
+            "url": { "raw": "{{baseUrl}}/reservations/{{reservationId}}/pay", "host": ["{{baseUrl}}"], "path": ["reservations", "{{reservationId}}", "pay"] }
+          }
+        },
+        {
+          "name": "Verify Mock Health",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('mock ok', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "http://localhost:4000/health", "host": ["http://localhost:4000"], "path": ["health"] } }
+        }
+      ]
+    },
+
+    {
+      "name": "6 — Payments: Card Scenarios",
+      "description": "Each test reserves a fresh unit then pays with a different card.\nLogin as Customer before each sub-flow.",
+      "item": [
+        {
+          "name": "Login as Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"customer@dealdrop.com\",\n  \"password\": \"password123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "Admin: Restore Stock +20",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"delta\": 20,\n  \"reason\": \"Restore stock for card scenario tests\"\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+
+        {
+          "name": "— DECLINED: 4000 0000 0000 0002 —",
+          "item": [
+            {
+              "name": "Reserve (for decline test)",
+              "event": [
+                { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'declined-reserve-' + Date.now());"] } },
+                { "listen": "test", "script": { "exec": ["pm.collectionVariables.set('declineReservationId', pm.response.json().reservation.id);"] } }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+                "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+                "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+              }
+            },
+            {
+              "name": "Pay — Declined Card",
+              "event": [
+                { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'pay-declined-' + Date.now());"] } },
+                { "listen": "test", "script": { "exec": ["pm.test('402 Payment Failed', () => pm.response.to.have.status(402));", "pm.test('code PAYMENT_FAILED', () => pm.expect(pm.response.json().error.code).to.eql('PAYMENT_FAILED'));", "console.log('DECLINED → back to HELD ✅');"] } }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+                "body": { "mode": "raw", "raw": "{\n  \"cardNumber\": \"4000000000000002\"\n}" },
+                "url": { "raw": "{{baseUrl}}/reservations/{{declineReservationId}}/pay", "host": ["{{baseUrl}}"], "path": ["reservations", "{{declineReservationId}}", "pay"] }
+              }
+            },
+            {
+              "name": "Verify Reservation Back to HELD",
+              "event": [{ "listen": "test", "script": { "exec": ["pm.test('back to HELD after decline', () => pm.expect(pm.response.json().reservation.status).to.eql('HELD'));"] } }],
+              "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations/{{declineReservationId}}", "host": ["{{baseUrl}}"], "path": ["reservations", "{{declineReservationId}}"] } }
+            },
+            {
+              "name": "Retry Pay — Approved Card (after decline)",
+              "event": [
+                { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'retry-after-decline-' + Date.now());"] } },
+                { "listen": "test", "script": { "exec": ["pm.test('200 CONFIRMED after retry', () => pm.response.to.have.status(200));", "pm.test('CONFIRMED', () => pm.expect(pm.response.json().reservation.status).to.eql('CONFIRMED'));"] } }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+                "body": { "mode": "raw", "raw": "{\n  \"cardNumber\": \"4242424242424242\"\n}" },
+                "url": { "raw": "{{baseUrl}}/reservations/{{declineReservationId}}/pay", "host": ["{{baseUrl}}"], "path": ["reservations", "{{declineReservationId}}", "pay"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "— INVALID CARD —",
+          "item": [
+            {
+              "name": "Reserve (for invalid card test)",
+              "event": [
+                { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'invalid-reserve-' + Date.now());"] } },
+                { "listen": "test", "script": { "exec": ["pm.collectionVariables.set('invalidReservationId', pm.response.json().reservation.id);"] } }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+                "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+                "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+              }
+            },
+            {
+              "name": "Pay — Invalid Card (1234 5678 9012 3456)",
+              "event": [
+                { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'pay-invalid-' + Date.now());"] } },
+                { "listen": "test", "script": { "exec": ["pm.test('402', () => pm.response.to.have.status(402));", "pm.test('INVALID_CARD', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_CARD'));"] } }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+                "body": { "mode": "raw", "raw": "{\n  \"cardNumber\": \"1234567890123456\"\n}" },
+                "url": { "raw": "{{baseUrl}}/reservations/{{invalidReservationId}}/pay", "host": ["{{baseUrl}}"], "path": ["reservations", "{{invalidReservationId}}", "pay"] }
+              }
+            },
+            {
+              "name": "Verify Reservation Back to HELD",
+              "event": [{ "listen": "test", "script": { "exec": ["pm.test('HELD after invalid card', () => pm.expect(pm.response.json().reservation.status).to.eql('HELD'));"] } }],
+              "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations/{{invalidReservationId}}", "host": ["{{baseUrl}}"], "path": ["reservations", "{{invalidReservationId}}"] } }
+            }
+          ]
+        },
+
+        {
+          "name": "— TIMEOUT: 4000 0000 0000 0119 —",
+          "description": "Card delays 15s. DealDrop times out at 5s. Worker picks up result within 15s.\nAfter sending, wait 20s then check the reservation status.",
+          "item": [
+            {
+              "name": "Reserve (for timeout test)",
+              "event": [
+                { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'timeout-reserve-' + Date.now());"] } },
+                { "listen": "test", "script": { "exec": ["pm.collectionVariables.set('timeoutReservationId', pm.response.json().reservation.id);"] } }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+                "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+                "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+              }
+            },
+            {
+              "name": "Pay — Timeout Card (4000 0000 0000 0119)",
+              "event": [
+                { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'pay-timeout-' + Date.now());"] } },
+                { "listen": "test", "script": { "exec": ["pm.test('202 In Progress (timeout expected)', () => pm.response.to.have.status(202));", "console.log('Got 202 — DealDrop timed out waiting for mock. Worker will resolve in ~20s.');"] } }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+                "body": { "mode": "raw", "raw": "{\n  \"cardNumber\": \"4000000000000119\"\n}" },
+                "url": { "raw": "{{baseUrl}}/reservations/{{timeoutReservationId}}/pay", "host": ["{{baseUrl}}"], "path": ["reservations", "{{timeoutReservationId}}", "pay"] }
+              }
+            },
+            {
+              "name": "⏳ Wait 20s — then GET reservation (expect CONFIRMED by worker)",
+              "event": [{ "listen": "test", "script": { "exec": ["const status = pm.response.json().reservation.status;", "pm.test('CONFIRMED by worker after timeout (run after 20s)', () => pm.expect(status).to.eql('CONFIRMED'));", "console.log('Reservation status after worker poll:', status);"] } }],
+              "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations/{{timeoutReservationId}}", "host": ["{{baseUrl}}"], "path": ["reservations", "{{timeoutReservationId}}"] } }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "7 — Error & Auth Checks",
+      "description": "These can run independently. Covers role violations, ownership, state checks.",
+      "item": [
+        {
+          "name": "No Cookie → 401",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('401', () => pm.response.to.have.status(401));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] } }
+        },
+        {
+          "name": "Customer Creates Deal → 403",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('403', () => pm.response.to.have.status(403));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Sneaky\",\n  \"description\": \"Not allowed\",\n  \"imageUrl\": \"https://x.com/x.jpg\",\n  \"originalPrice\": 10000,\n  \"dealPrice\": 5000,\n  \"initialStock\": 5,\n  \"perCustomerLimit\": 1,\n  \"holdSeconds\": 300\n}" },
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "Manager Tries to Reserve → 403",
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('idempotencyKey', 'mgr-reserve-' + Date.now());"] } },
+            { "listen": "test", "script": { "exec": ["pm.test('403', () => pm.response.to.have.status(403));"] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Customer Gets Another Reservation → 404",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations/00000000-0000-0000-0000-000000000000", "host": ["{{baseUrl}}"], "path": ["reservations", "00000000-0000-0000-0000-000000000000"] } }
+        },
+        {
+          "name": "Invalid UUID → 400",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('400', () => pm.response.to.have.status(400));"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/deals/not-a-uuid", "host": ["{{baseUrl}}"], "path": ["deals", "not-a-uuid"] } }
+        },
+        {
+          "name": "Deal Price >= Original Price → 400",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('400', () => pm.response.to.have.status(400));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Bad\",\n  \"description\": \"Bad price\",\n  \"imageUrl\": \"https://x.com/x.jpg\",\n  \"originalPrice\": 10000,\n  \"dealPrice\": 15000,\n  \"initialStock\": 5,\n  \"perCustomerLimit\": 1,\n  \"holdSeconds\": 300\n}" },
+            "url": { "raw": "{{baseUrl}}/deals", "host": ["{{baseUrl}}"], "path": ["deals"] }
+          }
+        },
+        {
+          "name": "Stock Adjust Beyond Available → 400",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('400', () => pm.response.to.have.status(400));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"delta\": -99999,\n  \"reason\": \"Should fail\"\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/adjust-stock", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "adjust-stock"] }
+          }
+        },
+        {
+          "name": "Missing Idempotency-Key on Reserve → 400",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('400', () => pm.response.to.have.status(400));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Origin", "value": "{{origin}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quantity\": 1\n}" },
+            "url": { "raw": "{{baseUrl}}/deals/{{dealId}}/reservations", "host": ["{{baseUrl}}"], "path": ["deals", "{{dealId}}", "reservations"] }
+          }
+        },
+        {
+          "name": "Manager Views All Reservations on Own Deal",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "console.log('Manager sees', pm.response.json().reservations.length, 'reservation(s)');"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations?dealId={{dealId}}", "host": ["{{baseUrl}}"], "path": ["reservations"], "query": [{ "key": "dealId", "value": "{{dealId}}" }] } }
+        },
+        {
+          "name": "Admin Views All Reservations",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));", "console.log('Admin sees', pm.response.json().reservations.length, 'total reservation(s)');"] } }],
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/reservations", "host": ["{{baseUrl}}"], "path": ["reservations"] } }
+        }
+      ]
+    }
+
+  ]
+}

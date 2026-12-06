@@ -14,6 +14,7 @@ import authRoutes from './modules/auth/auth.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
 import dealsRoutes from './modules/deals/deals.routes.js';
 import { dealsReservationRouter, reservationsRouter } from './modules/reservations/reservations.routes.js';
+import paymentsRouter from './modules/payments/payments.routes.js';
 
 const app = express();
 
@@ -41,6 +42,7 @@ app.use('/users', usersRoutes);
 app.use('/deals', dealsRoutes);
 app.use('/deals/:dealId/reservations', dealsReservationRouter);
 app.use('/reservations', reservationsRouter);
+app.use('/reservations', paymentsRouter);
 
 // 404 handler (must be after all routes)
 app.use(notFoundHandler);

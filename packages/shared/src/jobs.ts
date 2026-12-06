@@ -20,6 +20,7 @@ export interface DealJobData {
  */
 export const ReservationJobName = {
   EXPIRE: 'reservation.expire',
+  PAYMENT_CHECK: 'payment.check',
 } as const;
 
 export type ReservationJobName = (typeof ReservationJobName)[keyof typeof ReservationJobName];
