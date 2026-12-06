@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useSession } from '../session';
 import { landingForRole } from '../guards';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 
 export function NotFoundPage() {
   const { user } = useSession();
@@ -14,9 +14,9 @@ export function NotFoundPage() {
       <p className="text-sm text-text-muted mb-6">
         The page you're looking for doesn't exist or has been moved.
       </p>
-      <Button asChild variant="secondary">
-        <Link to={home}>Go home</Link>
-      </Button>
+      <Link to={home} className={buttonVariants({ variant: 'secondary' })}>
+        Go home
+      </Link>
     </div>
   );
 }

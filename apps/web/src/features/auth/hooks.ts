@@ -9,7 +9,8 @@ export function useMe() {
     queryKey: authKeys.me,
     queryFn: getMe,
     retry: false,
-    staleTime: Infinity, // session data is authoritative until invalidated
+    staleTime: Infinity,
+    refetchOnWindowFocus: false, // Prevent refetch loop on unauthenticated visits
   });
 }
 

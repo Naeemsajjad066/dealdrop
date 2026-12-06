@@ -39,9 +39,13 @@ export function SessionProvider({ children }: SessionProviderProps) {
   const { data, status: queryStatus } = useMe();
 
   // Register the global 401 handler once.
-  // When any request returns 401, clear the cache and send the user to login.
+  // Fires when ANY authenticated request returns 401 (session expired / deactivated).
+  // Does NOT fire for /auth/me or /auth/login — those skip the handler at the call site.
   useEffect(() => {
     const unregister = onUnauthorized(() => {
+      // Don't redirect if already on the login page — avoids any residual loop
+      if (window.location.pathname === '/login') return;
+
       queryClient.removeQueries({ queryKey: authKeys.me });
       queryClient.clear();
       toast.error('Your session ended. Please sign in again.');

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth, RequireRole, PublicOnly } from '@/features/auth/guards';
-import { SessionProvider } from '@/features/auth/session';
+import { SessionProvider, useSession } from '@/features/auth/session';
 import { CustomerLayout } from './layouts/CustomerLayout';
 import { StaffLayout } from './layouts/StaffLayout';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -9,6 +9,15 @@ import { RegisterPage } from '@/features/auth/pages/RegisterPage';
 import { ForbiddenPage } from '@/features/auth/pages/ForbiddenPage';
 import { NotFoundPage } from '@/features/auth/pages/NotFoundPage';
 import { Skeleton } from '@/components/ui/skeleton';
+
+/** Sends staff (admin/manager) who land on "/" straight to /staff/deals. */
+function StaffRedirect({ children }: { children: React.ReactNode }) {
+  const { user } = useSession();
+  if (user && user.role !== 'CUSTOMER') {
+    return <Navigate to="/staff/deals" replace />;
+  }
+  return <>{children}</>;
+}
 
 // ─── Lazy-loaded route modules ────────────────────────────────────────────────
 // Customer routes
@@ -90,12 +99,13 @@ export function AppRouter() {
         <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
         <Route path="/forbidden" element={<ForbiddenPage />} />
 
-        {/* Customer */}
-        <Route element={<RequireAuth><RequireRole roles={['CUSTOMER']}><CustomerLayout /></RequireRole></RequireAuth>}>
-          <Route index element={<S><DealListPage /></S>} />
+        {/* Customer shell — all authenticated users can browse deals.
+            Staff landing on "/" are redirected to /staff/deals. */}
+        <Route element={<RequireAuth><CustomerLayout /></RequireAuth>}>
+          <Route index element={<StaffRedirect><S><DealListPage /></S></StaffRedirect>} />
           <Route path="/deals/:id" element={<S><DealDetailPage /></S>} />
-          <Route path="/checkout/:reservationId" element={<S><CheckoutPage /></S>} />
-          <Route path="/my-reservations" element={<S><MyReservationsPage /></S>} />
+          <Route path="/checkout/:reservationId" element={<RequireRole roles={['CUSTOMER']}><S><CheckoutPage /></S></RequireRole>} />
+          <Route path="/my-reservations" element={<RequireRole roles={['CUSTOMER']}><S><MyReservationsPage /></S></RequireRole>} />
         </Route>
 
         {/* Staff */}

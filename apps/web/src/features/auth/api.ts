@@ -15,7 +15,9 @@ export interface RegisterPayload {
 }
 
 export function getMe(): Promise<{ user: User }> {
-  return http.get<{ user: User }>('/auth/me');
+  return http.get<{ user: User }>('/auth/me', {
+    skipUnauthorizedHandler: true, // 401 = not logged in, not a session expiry
+  });
 }
 
 export function login(payload: LoginPayload): Promise<{ user: User }> {

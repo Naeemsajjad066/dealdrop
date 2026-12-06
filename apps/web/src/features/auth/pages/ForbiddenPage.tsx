@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useSession } from '../session';
 import { landingForRole } from '../guards';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 
 export function ForbiddenPage() {
   const { user } = useSession();
@@ -14,9 +14,9 @@ export function ForbiddenPage() {
       <p className="text-sm text-text-muted mb-6">
         You don't have permission to view this page.
       </p>
-      <Button asChild variant="secondary">
-        <Link to={home}>Go to your home area</Link>
-      </Button>
+      <Link to={home} className={buttonVariants({ variant: 'secondary' })}>
+        Go to your home area
+      </Link>
     </div>
   );
 }
