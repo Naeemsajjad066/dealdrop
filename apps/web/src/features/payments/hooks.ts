@@ -1,0 +1,168 @@
+/**
+ * Payment hooks.
+ * modules.md 8.3 steps 4–5 · requirements.md 7.5, 7.5.1
+ */
+import { useEffect, useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { payReservation } from './api';
+import { reservationKeys } from '@/features/reservations/keys';
+import { dealKeys } from '@/features/deals/keys';
+import { useIdempotentAction } from '@/hooks/useIdempotentAction';
+import { isApiError } from '@/api/http';
+import { isErrorCode } from '@/lib/errors';
+import { getReservation } from '@/features/reservations/api';
+import type { CheckoutEvent } from './checkoutMachine';
+
+// ─── Polling intervals ────────────────────────────────────────────────────────
+
+const POLL_PENDING_MS  = 2_000;   // while PAYMENT_PENDING
+const POLL_SLOW_MS     = 10_000;  // after 90 s of pending
+const PENDING_SLOW_THRESHOLD_MS = 90_000;
+
+// ─── Checkout reservation — fetch + conditional polling ───────────────────────
+
+/**
+ * Fetches a reservation for the checkout page.
+ * Polls every 2 s while status is PAYMENT_PENDING.
+ * Slows to 10 s after 90 s of continuous pending.
+ */
+export function useCheckoutReservation(id: string) {
+  const pendingStartRef = useRef<number | null>(null);
+
+  return useQuery({
+    queryKey: reservationKeys.detail(id),
+    queryFn: () => getReservation(id),
+    enabled: Boolean(id),
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => {
+      const status = query.state.data?.reservation?.status;
+      if (status !== 'PAYMENT_PENDING') {
+        pendingStartRef.current = null;
+        return false;
+      }
+      // Track how long we've been in PAYMENT_PENDING
+      if (pendingStartRef.current === null) {
+        pendingStartRef.current = Date.now();
+      }
+      const elapsed = Date.now() - pendingStartRef.current;
+      return elapsed >= PENDING_SLOW_THRESHOLD_MS ? POLL_SLOW_MS : POLL_PENDING_MS;
+    },
+  });
+}
+
+// ─── Pay mutation ─────────────────────────────────────────────────────────────
+
+interface UsePayMutationOptions {
+  reservationId: string;
+  dealId?: string;
+  dispatch: (event: CheckoutEvent) => void;
+}
+
+/**
+ * Submits a pay request with idempotency protection.
+ *
+ * Key lifecycle (FE-IDEM):
+ *   - Same key on network retry and double-click
+ *   - New key automatically after any 402 (key consumed)
+ *   - New key after 422 DUPLICATE_REQUEST
+ *
+ * Dispatches checkout machine events on each outcome.
+ */
+export function usePayMutation({ reservationId, dealId, dispatch }: UsePayMutationOptions) {
+  const qc = useQueryClient();
+  const { execute, reset } = useIdempotentAction();
+
+  const invalidateCaches = () => {
+    void qc.invalidateQueries({ queryKey: reservationKeys.detail(reservationId) });
+    void qc.invalidateQueries({ queryKey: reservationKeys.lists() });
+    if (dealId) void qc.invalidateQueries({ queryKey: dealKeys.detail(dealId) });
+    void qc.invalidateQueries({ queryKey: dealKeys.all });
+  };
+
+  const mutation = useMutation({
+    mutationFn: (cardNumber: string) =>
+      execute((key) => payReservation(reservationId, { cardNumber }, key)),
+
+    onSuccess: (data) => {
+      invalidateCaches();
+      const status = data?.reservation?.status;
+      if (status === 'CONFIRMED') {
+        dispatch({ type: 'PAY_200' });
+      } else {
+        // 202 is a success status — treat as pending
+        dispatch({ type: 'PAY_202' });
+      }
+    },
+
+    onError: (err: unknown) => {
+      invalidateCaches();
+
+      if (isApiError(err)) {
+        if (err.status === 202) {
+          // 202 surfaced as error path in some wrapper configs
+          dispatch({ type: 'PAY_202' });
+          return;
+        }
+        if (isErrorCode(err, 'PAYMENT_FAILED')) {
+          dispatch({ type: 'PAY_DECLINED', message: 'Payment was declined. You can try again while your hold lasts.' });
+          return;
+        }
+        if (isErrorCode(err, 'INVALID_CARD')) {
+          dispatch({ type: 'PAY_INVALID_CARD' });
+          return;
+        }
+        if (isErrorCode(err, 'HOLD_EXPIRED')) {
+          dispatch({ type: 'PAY_EXPIRED' });
+          return;
+        }
+        if (isErrorCode(err, 'INVALID_STATE')) {
+          // Reservation is no longer payable — invalidate and let page redirect
+          dispatch({ type: 'PAY_ERROR', message: '' });
+          return;
+        }
+        if (err.status === 422) {
+          // DUPLICATE_REQUEST — rotate key
+          reset();
+          dispatch({ type: 'PAY_ERROR', message: 'That request is already being processed. Try again in a moment.' });
+          return;
+        }
+      }
+
+      dispatch({
+        type: 'PAY_ERROR',
+        message: err instanceof Error ? err.message : 'Something went wrong. Please try again.',
+      });
+    },
+  });
+
+  return { ...mutation, resetKey: reset };
+}
+
+// ─── Reassurance timer ────────────────────────────────────────────────────────
+
+/**
+ * Calls `onReassure()` once after 60 s while in PAYMENT_PENDING.
+ * Clears when isPending becomes false.
+ */
+export function useReassuranceTimer(isPending: boolean, onReassure: () => void) {
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const firedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isPending) {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = null;
+      firedRef.current = false;
+      return;
+    }
+    if (firedRef.current) return;
+    timerRef.current = setTimeout(() => {
+      firedRef.current = true;
+      onReassure();
+    }, 60_000);
+
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [isPending, onReassure]);
+}
