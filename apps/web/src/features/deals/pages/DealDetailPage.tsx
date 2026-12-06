@@ -1,24 +1,14 @@
 /**
  * Customer deal detail page — /deals/:id
- *
- * design.md 10.3: two columns on desktop (7/5), single column on mobile.
- * Left:  large image, title, description.
- * Right: sticky panel — status badge, price block, countdown, stock bar,
- *        deal meta, reserve panel (placeholder, filled by M3).
- *
- * requirements.md 7.4:
- * - UUID validation before fetch → 404 view if invalid
- * - 404 from API → not-found view
- * - Scheduled at zero → "Starting..." and poll every 2 s
- * - Sold out / ended → read-only treatment
+ * design.md 10.3 · requirements.md 7.4
  */
 import { useParams, Link } from 'react-router-dom';
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DealHero } from '../components/customer/DealHero';
-import { PriceBlock } from '../components/customer/PriceBlock';
 import { DealMeta } from '../components/customer/DealMeta';
 import { DealStatusBadge } from '@/components/domain/DealStatusBadge';
+import { Money } from '@/components/domain/Money';
 import { StockBar } from '@/components/domain/StockBar';
 import { Countdown } from '@/components/domain/Countdown';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -29,79 +19,68 @@ import { dealKeys } from '../keys';
 import { isUuid } from '@/lib/uuid';
 import { POLL_GO_LIVE_MS } from '../constants';
 import { useCountdown } from '@/hooks/useCountdown';
+import type { ApiError } from '@/api/http';
 
 export function DealDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const qc = useQueryClient();
-
-  // Guard: invalid UUID → show not-found immediately without calling the API
-  if (!isUuid(id)) {
-    return <NotFoundView />;
-  }
-
-  return <DealDetailContent id={id} qc={qc} />;
+  if (!isUuid(id)) return <NotFoundView />;
+  return <DealDetailContent id={id} />;
 }
 
-// ─── Inner component (UUID is valid here) ─────────────────────────────────────
+// ─── Inner component ──────────────────────────────────────────────────────────
 
-function DealDetailContent({ id, qc }: { id: string; qc: ReturnType<typeof useQueryClient> }) {
+function DealDetailContent({ id }: { id: string }) {
+  const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useLiveDeal(id);
   const deal = data?.deal;
 
-  // When a scheduled deal's countdown hits zero, poll every 2 s until LIVE
   const goLiveCountdown = useCountdown(
-    deal?.status === 'SCHEDULED' ? deal.goLiveAt ?? null : null,
+    deal?.status === 'SCHEDULED' ? (deal.goLiveAt ?? null) : null,
   );
 
+  // Fast-poll every 2 s once the go-live countdown hits zero (requirements.md 7.3 step 2)
   const fastPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
   useEffect(() => {
     if (goLiveCountdown.isDone && deal?.status === 'SCHEDULED') {
-      fastPollRef.current = setInterval(() => {
-        void qc.invalidateQueries({ queryKey: dealKeys.detail(id) });
-      }, POLL_GO_LIVE_MS);
+      fastPollRef.current ??= setInterval(
+        () => void qc.invalidateQueries({ queryKey: dealKeys.detail(id) }),
+        POLL_GO_LIVE_MS,
+      );
     } else {
-      if (fastPollRef.current) {
-        clearInterval(fastPollRef.current);
-        fastPollRef.current = null;
-      }
+      clearInterval(fastPollRef.current ?? undefined);
+      fastPollRef.current = null;
     }
-    return () => {
-      if (fastPollRef.current) clearInterval(fastPollRef.current);
-    };
+    return () => clearInterval(fastPollRef.current ?? undefined);
   }, [goLiveCountdown.isDone, deal?.status, id, qc]);
 
   if (isLoading) return <DealDetailSkeleton />;
 
   if (isError) {
-    // 404 from API
-    const status = (error as { status?: number })?.status;
-    if (status === 404) return <NotFoundView />;
+    // 404, or the API rejecting the id param (VALIDATION_ERROR), both mean the link is bad.
+    const apiError = error as ApiError | null;
+    if (apiError?.status === 404 || apiError?.code === 'VALIDATION_ERROR') return <NotFoundView />;
     return <ErrorState error={error} onRetry={() => void refetch()} className="py-16" />;
   }
 
   if (!deal) return <NotFoundView />;
 
-  const isLive = deal.status === 'LIVE';
+  const isLive      = deal.status === 'LIVE';
   const isScheduled = deal.status === 'SCHEDULED';
-  const isSoldOut = deal.status === 'SOLD_OUT';
-  const isEnded = deal.status === 'ENDED';
+  const isSoldOut   = deal.status === 'SOLD_OUT';
+  const isEnded     = deal.status === 'ENDED';
 
   return (
     <div>
-      {/* Breadcrumb */}
       <nav className="mb-4 text-sm text-text-muted" aria-label="Breadcrumb">
         <Link to="/" className="hover:text-text transition-colors">Deals</Link>
         <span className="mx-2 text-text-subtle">/</span>
         <span className="text-text">{deal.title}</span>
       </nav>
 
-      {/* Two-column layout: 7/5 on desktop, stacked on mobile */}
       <div className="flex flex-col lg:flex-row gap-8">
-
-        {/* ── Left column ────────────────────────────────────────── */}
+        {/* Left column */}
         <div className="flex-[7] min-w-0">
-          <DealHero src={deal.imageUrl} alt={deal.title} />
+          <DealHero src={deal.imageUrl} alt={deal.title} className="rounded-lg border border-border" />
           <h1 className="mt-5 text-[32px] leading-[38px] font-semibold text-text tracking-[-0.015em]">
             {deal.title}
           </h1>
@@ -112,20 +91,17 @@ function DealDetailContent({ id, qc }: { id: string; qc: ReturnType<typeof useQu
           )}
         </div>
 
-        {/* ── Right column (sticky panel) ─────────────────────────── */}
+        {/* Right sticky panel */}
         <div className="flex-[5] lg:sticky lg:top-20 self-start">
           <div className="rounded-xl border border-border bg-surface p-5 flex flex-col gap-4">
-
-            {/* Status badge */}
             <DealStatusBadge status={deal.status} />
 
-            {/* Price block */}
-            <PriceBlock
-              dealPrice={deal.dealPrice}
-              originalPrice={deal.originalPrice}
+            <Money
+              amount={deal.dealPrice}
+              originalAmount={deal.originalPrice}
+              size="detail"
             />
 
-            {/* Countdown */}
             {isLive && deal.endAt && (
               <div>
                 <Countdown target={deal.endAt} size="title" doneLabel="Finalizing..." />
@@ -135,43 +111,28 @@ function DealDetailContent({ id, qc }: { id: string; qc: ReturnType<typeof useQu
 
             {isScheduled && (
               <div>
-                <Countdown
-                  target={deal.goLiveAt}
-                  size="title"
-                  doneLabel="Starting..."
-                />
+                <Countdown target={deal.goLiveAt} size="title" doneLabel="Starting..." />
                 <p className="text-xs text-text-subtle mt-1">until it goes live</p>
               </div>
             )}
 
-            {/* Stock bar — live only */}
             {isLive && (
-              <StockBar
-                available={deal.availableStock}
-                initial={deal.initialStock}
-              />
+              <StockBar available={deal.availableStock} initial={deal.initialStock} />
             )}
 
-            {/* Sold out / ended banners */}
             {isSoldOut && (
-              <p className="text-sm font-medium text-danger">
-                This deal is sold out.
-              </p>
+              <p className="text-sm font-medium text-danger">This deal is sold out.</p>
             )}
             {isEnded && (
-              <p className="text-sm text-text-muted">
-                This deal has ended.
-              </p>
+              <p className="text-sm text-text-muted">This deal has ended.</p>
             )}
 
-            {/* Deal meta */}
             <DealMeta deal={deal} />
 
-            {/* Reserve panel — M3 will replace this placeholder */}
+            {/* Reserve panel — filled in M3 */}
             <div id="reserve-panel-placeholder" />
 
-            {/* Disabled state banners (not live / sold out / ended)
-                per requirements.md 7.4: explanatory banner instead of bare disabled button */}
+            {/* Explanatory banners — never a bare disabled button */}
             {isScheduled && (
               <p className="text-xs text-text-muted border border-border rounded-md px-3 py-2 bg-surface-subtle">
                 This deal hasn't started yet. Come back when the countdown ends.
@@ -189,13 +150,12 @@ function DealDetailContent({ id, qc }: { id: string; qc: ReturnType<typeof useQu
             )}
           </div>
         </div>
-
       </div>
     </div>
   );
 }
 
-// ─── Loading skeleton ─────────────────────────────────────────────────────────
+// ─── Skeletons ────────────────────────────────────────────────────────────────
 
 function DealDetailSkeleton() {
   return (
@@ -219,19 +179,13 @@ function DealDetailSkeleton() {
   );
 }
 
-// ─── Not found view ───────────────────────────────────────────────────────────
-
 function NotFoundView() {
   return (
     <div className="py-16 flex flex-col items-start gap-3">
       <p className="text-xs font-medium text-text-muted uppercase tracking-wide">404</p>
       <h1 className="text-2xl font-semibold text-text">Deal not found</h1>
-      <p className="text-sm text-text-muted">
-        This deal doesn't exist or the link is incorrect.
-      </p>
-      <Link to="/" className={buttonVariants({ variant: 'secondary' })}>
-        Back to deals
-      </Link>
+      <p className="text-sm text-text-muted">This deal doesn't exist or the link is incorrect.</p>
+      <Link to="/" className={buttonVariants({ variant: 'secondary' })}>Back to deals</Link>
     </div>
   );
 }

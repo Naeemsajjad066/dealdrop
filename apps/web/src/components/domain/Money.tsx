@@ -7,7 +7,7 @@ interface MoneyProps {
   className?: string;
   strikeClassName?: string;
   discountClassName?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'detail';
 }
 
 function Money({ amount, originalAmount, className, strikeClassName, discountClassName, size = 'md' }: MoneyProps) {
@@ -15,6 +15,8 @@ function Money({ amount, originalAmount, className, strikeClassName, discountCla
     sm: 'text-sm',
     md: 'text-base',
     lg: 'text-2xl font-semibold',
+    // 28px per design.md price scale — used on deal detail panel
+    detail: 'text-[28px] leading-[32px] font-semibold tracking-[-0.01em]',
   }[size];
 
   const hasDiscount = originalAmount !== undefined && originalAmount > amount;

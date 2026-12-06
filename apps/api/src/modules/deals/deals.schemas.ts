@@ -26,7 +26,7 @@ export const createDealSchema = z.object({
  */
 export const updateDealSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
   body: z.object({
     title: z.string().min(1).max(200).trim().optional(),
@@ -60,7 +60,7 @@ export const updateDealSchema = z.object({
  */
 export const scheduleDealSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
   body: z.object({
     goLiveAt: z.string().datetime(),
@@ -79,7 +79,7 @@ export const scheduleDealSchema = z.object({
  */
 export const dealIdSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
 });
 
@@ -89,7 +89,7 @@ export const dealIdSchema = z.object({
  */
 export const adjustStockSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
   body: z.object({
     delta: z.number().int().refine(val => val !== 0, {

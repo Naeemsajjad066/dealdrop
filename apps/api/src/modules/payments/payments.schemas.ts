@@ -5,12 +5,12 @@ import { z } from 'zod';
  * POST /reservations/:id/pay
  * Requires Idempotency-Key header
  *
- * cardNumber is optional — required in normal mode,
+ * cardNumber is optional â€” required in normal mode,
  * omitted only when LOAD_TEST_MODE=true
  */
 export const payReservationSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
   body: z.object({
     cardNumber: z.string().optional(),

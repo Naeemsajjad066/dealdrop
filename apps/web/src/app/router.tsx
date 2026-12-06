@@ -62,17 +62,6 @@ const KitPage = import.meta.env.DEV
   ? lazy(() => import('@/routes/dev/KitPage').then((m) => ({ default: m.KitPage })))
   : null;
 
-// ─── Placeholder for unbuilt modules ─────────────────────────────────────────
-function Placeholder({ name }: { name: string }) {
-  return (
-    <div className="p-8">
-      <p className="text-sm text-text-muted">
-        <span className="font-medium text-text">{name}</span> — coming soon
-      </p>
-    </div>
-  );
-}
-
 function PageLoader() {
   return (
     <div className="p-6 flex flex-col gap-3">

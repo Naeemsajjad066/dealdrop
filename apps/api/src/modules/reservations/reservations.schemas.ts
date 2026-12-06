@@ -7,7 +7,7 @@ import { z } from 'zod';
  */
 export const createReservationSchema = z.object({
   params: z.object({
-    dealId: z.string().uuid(),
+    dealId: z.guid(),
   }),
   body: z.object({
     quantity: z.number().int().positive(),
@@ -20,7 +20,7 @@ export const createReservationSchema = z.object({
  */
 export const getReservationSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
 });
 
@@ -30,18 +30,18 @@ export const getReservationSchema = z.object({
  */
 export const cancelReservationSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
 });
 
 /**
  * Schema for listing reservations
  * GET /reservations?dealId=...&status=...
- * No body/params validation — query filters are optional
+ * No body/params validation â€” query filters are optional
  */
 export const listReservationsSchema = z.object({
   query: z.object({
-    dealId: z.string().uuid().optional(),
+    dealId: z.guid().optional(),
     status: z.enum(['HELD', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED']).optional(),
   }).optional(),
 });

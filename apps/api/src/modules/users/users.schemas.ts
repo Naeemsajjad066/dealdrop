@@ -13,7 +13,7 @@ export const createUserSchema = z.object({
 // Schema for updating a user (all fields optional)
 export const updateUserSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
   body: z.object({
     name: z.string().min(1).max(100).trim().optional(),
@@ -27,7 +27,7 @@ export const updateUserSchema = z.object({
 // Schema for getting a user by ID
 export const userIdSchema = z.object({
   params: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
   }),
 });
 
