@@ -34,7 +34,7 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
     <div className="min-h-screen bg-bg flex flex-col">
       {/* Top navigation */}
       <header className="sticky top-0 z-30 bg-surface border-b border-border">
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1120px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
           <Link to="/" className="text-base font-semibold text-text tracking-tight hover:opacity-80 transition-opacity">
             DealDrop
           </Link>
@@ -87,7 +87,7 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
       </header>
 
       {/* Page content */}
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-6">
+      <main className="flex-1 max-w-[1120px] mx-auto w-full px-4 py-6">
         {children ?? <Outlet />}
       </main>
     </div>

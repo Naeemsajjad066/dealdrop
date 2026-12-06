@@ -70,7 +70,7 @@ function Countdown({ target, size = 'inline', doneLabel = 'Finalizing...', class
 
   const containerClass =
     size === 'hero'
-      ? 'text-4xl font-semibold gap-1'
+      ? 'text-[56px] leading-[60px] font-semibold gap-1 tracking-[-0.02em]'
       : size === 'title'
         ? 'text-2xl font-semibold gap-1'
         : 'text-sm font-medium gap-0.5';

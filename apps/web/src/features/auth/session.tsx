@@ -58,6 +58,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
   } else if (queryStatus === 'success' && user) {
     status = 'authenticated';
   } else {
+    // 'error' (network/401) or 'success' with no user → unauthenticated
     status = 'unauthenticated';
   }
 

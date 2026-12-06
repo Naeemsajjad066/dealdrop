@@ -51,7 +51,7 @@ export function StaffLayout({ children }: StaffLayoutProps) {
           cn(
             'flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors',
             isActive
-              ? 'bg-surface-inset text-text font-medium'
+              ? 'bg-surface-subtle text-text font-medium'
               : 'text-text-muted hover:bg-surface-subtle hover:text-text',
           )
         }
@@ -97,7 +97,7 @@ export function StaffLayout({ children }: StaffLayoutProps) {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar — desktop */}
-        <aside className="hidden lg:flex flex-col w-52 shrink-0 border-r border-border bg-surface py-4 px-2 gap-1">
+        <aside className="hidden lg:flex flex-col w-[232px] shrink-0 border-r border-border bg-surface py-4 px-2 gap-1">
           {navLinks()}
         </aside>
 
@@ -109,7 +109,7 @@ export function StaffLayout({ children }: StaffLayoutProps) {
               onClick={() => setDrawerOpen(false)}
               aria-hidden="true"
             />
-            <aside className="fixed left-0 top-14 bottom-0 z-30 w-52 bg-surface border-r border-border py-4 px-2 flex flex-col gap-1 lg:hidden">
+            <aside className="fixed left-0 top-14 bottom-0 z-30 w-[232px] bg-surface border-r border-border py-4 px-2 flex flex-col gap-1 lg:hidden">
               {navLinks(() => setDrawerOpen(false))}
             </aside>
           </>

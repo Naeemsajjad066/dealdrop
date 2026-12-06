@@ -439,7 +439,7 @@ No auth required. Pings PostgreSQL (`SELECT 1`) and Redis (`PING`).
 }
 ```
 
-> **Money fields** (`originalPrice`, `dealPrice`, `unitPrice`, `amount`) are **integers in the smallest currency unit (cents/paise)**. `39900` = ₹399.00 or $399.00 depending on locale. Display must divide by 100.
+> **Money fields** (`originalPrice`, `dealPrice`, `unitPrice`, `amount`) are **integers in Pakistani Rupees (PKR)**. `39900` = Rs. 39,900. Display as-is; no division required.
 
 **Errors:**
 
@@ -486,8 +486,8 @@ Same auth and visibility rules as `GET /deals`. `:id` must be a valid UUID.
   "title": "iPhone 15 Pro Flash Sale",   // string, min 1, max 200 — required
   "description": "Limited time offer.",  // string, min 1, max 2000 — required
   "imageUrl": "https://example.com/img.jpg", // string, valid URL — required
-  "originalPrice": 199900,               // integer, positive (cents) — required
-  "dealPrice": 149900,                   // integer, positive (cents) — required; must be < originalPrice
+  "originalPrice": 199900,               // integer, positive (PKR) — required
+  "dealPrice": 149900,                   // integer, positive (PKR) — required; must be < originalPrice
   "initialStock": 10,                    // integer, positive — required
   "perCustomerLimit": 2,                 // integer, positive — required
   "holdSeconds": 900                     // integer, positive (seconds) — required
@@ -1079,8 +1079,8 @@ No request body. Returns stock to deal. If deal was `SOLD_OUT` and stock returns
 | `title` | String | not null | max 200 chars |
 | `description` | String | not null | max 2000 chars |
 | `image_url` | String | not null | |
-| `original_price` | Int | not null | Cents |
-| `deal_price` | Int | not null | Cents; must be < `original_price` |
+| `original_price` | Int | not null | PKR |
+| `deal_price` | Int | not null | PKR; must be < `original_price` |
 | `initial_stock` | Int | not null | Never changes after creation |
 | `available_stock` | Int | not null | Decremented on reserve, incremented on cancel/expire |
 | `per_customer_limit` | Int | not null | Max units per customer (HELD + PAYMENT_PENDING + CONFIRMED) |
@@ -1472,7 +1472,7 @@ Stored in the `idempotency_keys` table in PostgreSQL. **No TTL is set** — reco
 {
   "idempotencyKey": "string",          // required
   "reservationId":  "uuid",            // required
-  "amount":         24900,             // required, integer cents
+  "amount":         24900,             // required, integer PKR
   "cardNumber":     "4242424242424242",// optional
   "requestedAt":    "2026-12-06T10:00:00.000Z" // required ISO 8601
 }
@@ -1970,9 +1970,9 @@ For a worker-initiated entry (`EXPIRE`), `actor` is `null`. For `ADMIN_ADJUSTMEN
 
 ## 15. Known Issues and Quirks
 
-### Money Is in Integer Cents
+### Money Is in Pakistani Rupees (PKR)
 
-`originalPrice`, `dealPrice`, `unitPrice`, and `amount` are all integers in the smallest currency unit. `39900` = 399.00. The frontend must divide by 100 for display. There is no currency code anywhere in the API.
+`originalPrice`, `dealPrice`, `unitPrice`, and `amount` are all integers representing whole Pakistani Rupees. `39900` = Rs. 39,900. Display as-is; no division required. There is no currency code anywhere in the API.
 
 ### Timestamps Are UTC Timestamptz
 

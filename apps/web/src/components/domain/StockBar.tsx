@@ -15,11 +15,11 @@ function StockBar({ available, initial, className }: StockBarProps) {
       ? 'bg-danger'
       : pct <= 30
         ? 'bg-warning'
-        : 'bg-success';
+        : 'bg-text'; // design.md 8.5: healthy fill is --text (near-black), not success green
 
   return (
     <div className={cn('flex flex-col gap-1', className)}>
-      <div className="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden" role="presentation">
+      <div className="h-1 w-full rounded-full bg-surface-inset overflow-hidden" role="presentation">
         <div
           className={cn('h-full rounded-full transition-all duration-500', fillClass)}
           style={{ width: `${pct}%` }}
