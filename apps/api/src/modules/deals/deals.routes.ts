@@ -21,6 +21,8 @@ import {
   endDeal,
   deleteDeal,
   adjustStock,
+  getDealLedger,
+  getDealReconciliation,
 } from './deals.controller.js';
 
 const router = Router();
@@ -110,6 +112,22 @@ router.post(
   requireAdmin,
   validate(adjustStockSchema),
   adjustStock
+);
+
+// GET /deals/:id/ledger - stock ledger (Admin or deal owner)
+router.get(
+  '/:id/ledger',
+  requireAuth,
+  requireDealOwnership(),
+  getDealLedger
+);
+
+// GET /deals/:id/reconciliation - reconciliation report (Admin or deal owner)
+router.get(
+  '/:id/reconciliation',
+  requireAuth,
+  requireDealOwnership(),
+  getDealReconciliation
 );
 
 export default router;

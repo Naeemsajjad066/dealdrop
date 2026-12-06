@@ -13,7 +13,7 @@
     "dev:api": "tsx watch --env-file=.env apps/api/src/index.ts",
     "dev:worker": "tsx watch --env-file=.env apps/worker/src/index.ts",
     "dev:payment-mock": "tsx watch --env-file=.env apps/payment-mock/src/index.ts",
-    "seed": "npx tsx packages/db/prisma/seed/seed.ts",
+    "seed": "npx tsx --env-file=.env packages/db/prisma/seed/seed.ts",
     "type-check": "tsc --noEmit"
   },
   "devDependencies": {

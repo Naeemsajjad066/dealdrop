@@ -43,16 +43,23 @@ export class DealsService {
    * List all deals
    * @param status - Optional filter by status
    */
-  async listDeals(status?: DealStatus) {
-    const where = status ? { status } : {};
-    
-    const deals = await prisma.deal.findMany({
+  async listDeals(status?: DealStatus, isStaff = false) {
+    // Customers can never see DRAFT deals — block explicit ?status=DRAFT too
+    if (!isStaff && status === 'DRAFT') {
+      return [];
+    }
+
+    const where: { status?: DealStatus | { not: DealStatus } } = status
+      ? { status }
+      : isStaff
+        ? {}
+        : { status: { not: 'DRAFT' } };
+
+    return prisma.deal.findMany({
       where,
       select: dealSelect,
       orderBy: { createdAt: 'desc' },
     });
-
-    return deals;
   }
 
   /**
@@ -397,6 +404,87 @@ export class DealsService {
     }
   }
 
+  /**
+   * Get stock ledger for a deal
+   * Returns all ledger entries ordered by time
+   */
+  async getLedger(dealId: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: { id: true },
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    return prisma.stockLedger.findMany({
+      where: { dealId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        type: true,
+        quantity: true,
+        delta: true,
+        reason: true,
+        createdAt: true,
+        actor: { select: { id: true, name: true, email: true } },
+        reservation: { select: { id: true, status: true } },
+      },
+    });
+  }
+
+  /**
+   * Reconciliation report for a deal
+   * Proves: initialStock + SUM(delta) === availableStock
+   */
+  async getReconciliation(dealId: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: {
+        id: true,
+        title: true,
+        initialStock: true,
+        availableStock: true,
+        status: true,
+      },
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    const ledgerTotals = await prisma.stockLedger.groupBy({
+      by: ['type'],
+      where: { dealId },
+      _sum: { delta: true },
+      _count: { id: true },
+    });
+
+    const totalDelta = ledgerTotals.reduce(
+      (sum, entry) => sum + (entry._sum.delta ?? 0),
+      0
+    );
+
+    const expectedStock = deal.initialStock + totalDelta;
+    const balanced = expectedStock === deal.availableStock;
+
+    return {
+      dealId,
+      title: deal.title,
+      status: deal.status,
+      initialStock: deal.initialStock,
+      availableStock: deal.availableStock,
+      totalDelta,
+      expectedStock,
+      balanced,
+      breakdown: ledgerTotals.map((e) => ({
+        type: e.type,
+        count: e._count.id,
+        totalDelta: e._sum.delta ?? 0,
+      })),
+    };
+  }
   /**
    * Transition deal to ENDED (called by worker at endAt time)
    * Does not throw — worker jobs must be resilient

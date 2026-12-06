@@ -12,7 +12,8 @@ type DealIdParams = { id: string };
 export async function listDeals(req: Request, res: Response, next: NextFunction) {
   try {
     const status = req.query.status as DealStatus | undefined;
-    const deals = await dealsService.listDeals(status);
+    const isStaff = req.user!.role === 'ADMIN' || req.user!.role === 'DEAL_MANAGER';
+    const deals = await dealsService.listDeals(status, isStaff);
     res.json({ deals });
   } catch (error) {
     next(error);
@@ -110,6 +111,31 @@ export async function deleteDeal(req: Request<DealIdParams>, res: Response, next
   }
 }
 
+/**
+ * GET /deals/:id/ledger
+ * Get stock ledger for a deal (Admin or deal owner)
+ */
+export async function getDealLedger(req: Request<DealIdParams>, res: Response, next: NextFunction) {
+  try {
+    const ledger = await dealsService.getLedger(req.params.id);
+    res.json({ ledger });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /deals/:id/reconciliation
+ * Reconciliation report — proves initialStock + SUM(delta) === availableStock
+ */
+export async function getDealReconciliation(req: Request<DealIdParams>, res: Response, next: NextFunction) {
+  try {
+    const report = await dealsService.getReconciliation(req.params.id);
+    res.json({ report });
+  } catch (error) {
+    next(error);
+  }
+}
 /**
  * POST /deals/:id/adjust-stock
  * Admin manually adjusts stock (positive or negative delta).
