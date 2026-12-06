@@ -1,0 +1,163 @@
+/**
+ * Reservation query and mutation hooks.
+ * modules.md 7.3 steps 3, 6, 7 · requirements.md 7.4, 7.6
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import {
+  createReservation,
+  cancelReservation,
+  getReservation,
+  getReservationHistory,
+  listReservations,
+} from './api';
+import { reservationKeys, type ReservationListFilters } from './keys';
+import { dealKeys } from '@/features/deals/keys';
+import { useIdempotentAction } from '@/hooks/useIdempotentAction';
+import { getErrorMessage, isErrorCode } from '@/lib/errors';
+import { isApiError } from '@/api/http';
+
+// ─── List ─────────────────────────────────────────────────────────────────────
+
+/** Fetch the current user's reservations, optionally filtered. */
+export function useMyReservations(filters: ReservationListFilters = {}) {
+  return useQuery({
+    queryKey: reservationKeys.list(filters),
+    queryFn: () => listReservations(filters),
+  });
+}
+
+// ─── Detail ───────────────────────────────────────────────────────────────────
+
+/** Fetch a single reservation. Used on the checkout page. */
+export function useReservation(id: string) {
+  return useQuery({
+    queryKey: reservationKeys.detail(id),
+    queryFn: () => getReservation(id),
+    enabled: Boolean(id),
+  });
+}
+
+// ─── History ──────────────────────────────────────────────────────────────────
+
+/** Fetch the status-change history for a reservation. Falls back gracefully (modules.md 7.3 step 9). */
+export function useReservationHistory(id: string) {
+  return useQuery({
+    queryKey: reservationKeys.history(id),
+    queryFn: () => getReservationHistory(id),
+    enabled: Boolean(id),
+    // If the endpoint is not yet live, treat 404/500 as "no data" rather than an error
+    retry: false,
+  });
+}
+
+// ─── Reserve mutation ─────────────────────────────────────────────────────────
+
+interface UseReserveMutationOptions {
+  dealId: string;
+  /** Called with the new reservation id on success so the caller can navigate. */
+  onSuccess?: (reservationId: string) => void;
+  /** Called with the server error when the reservation cannot be created. */
+  onError?: (err: unknown) => void;
+}
+
+/**
+ * Creates a reservation with idempotency protection.
+ *
+ * Key lifecycle (FE-IDEM rules):
+ * - Same key reused for double-clicks and network retries.
+ * - New key generated after a 402 (key consumed on the server).
+ * - On 422 DUPLICATE_REQUEST a new key is generated and an advisory toast shown.
+ * - On 202 (in-flight) the reservation id is returned from the response body.
+ */
+export function useReserveMutation({ dealId, onSuccess, onError }: UseReserveMutationOptions) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { execute, reset } = useIdempotentAction();
+
+  const mutation = useMutation({
+    mutationFn: (quantity: number) =>
+      execute((key) => createReservation(dealId, { quantity }, key)),
+
+    onSuccess: (data) => {
+      const id = data.reservation.id;
+
+      // Invalidate the deal (stock changed) and reservation list
+      void qc.invalidateQueries({ queryKey: dealKeys.detail(dealId) });
+      void qc.invalidateQueries({ queryKey: dealKeys.all });
+      void qc.invalidateQueries({ queryKey: reservationKeys.lists() });
+
+      onSuccess?.(id);
+      navigate(`/checkout/${id}`);
+    },
+
+    onError: (err: unknown) => {
+      // 422 DUPLICATE_REQUEST: rotate key so next attempt is clean
+      if (isApiError(err) && err.status === 422) {
+        reset();
+        toast.info('Your previous request is still being processed. Try again in a moment.');
+        // Also refresh the deal so the UI reflects the latest state
+        void qc.invalidateQueries({ queryKey: dealKeys.detail(dealId) });
+        void qc.invalidateQueries({ queryKey: reservationKeys.lists() });
+        return;
+      }
+
+      // Stock/limit errors: refresh deal so counts are accurate
+      if (
+        isErrorCode(err, 'SOLD_OUT') ||
+        isErrorCode(err, 'INSUFFICIENT_STOCK') ||
+        isErrorCode(err, 'LIMIT_REACHED') ||
+        isErrorCode(err, 'DEAL_NOT_LIVE')
+      ) {
+        void qc.invalidateQueries({ queryKey: dealKeys.detail(dealId) });
+        void qc.invalidateQueries({ queryKey: reservationKeys.lists() });
+      }
+
+      onError?.(err);
+    },
+  });
+
+  return { ...mutation, resetKey: reset };
+}
+
+// ─── Cancel mutation ──────────────────────────────────────────────────────────
+
+interface UseCancelMutationOptions {
+  /** If provided, the detail cache for this reservation will be invalidated. */
+  reservationId?: string;
+  dealId?: string;
+  onSuccess?: () => void;
+}
+
+/** Cancels a reservation and invalidates all affected caches. */
+export function useCancelMutation({
+  reservationId,
+  dealId,
+  onSuccess,
+}: UseCancelMutationOptions = {}) {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => cancelReservation(id),
+
+    onSuccess: (_data, id) => {
+      // Invalidate the specific reservation detail
+      void qc.invalidateQueries({ queryKey: reservationKeys.detail(reservationId ?? id) });
+      // Refresh the whole reservation list
+      void qc.invalidateQueries({ queryKey: reservationKeys.lists() });
+      // Refresh deal stock counts
+      if (dealId) {
+        void qc.invalidateQueries({ queryKey: dealKeys.detail(dealId) });
+      }
+      void qc.invalidateQueries({ queryKey: dealKeys.all });
+
+      toast.success('Reservation cancelled.');
+      onSuccess?.();
+    },
+
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err));
+    },
+  });
+}

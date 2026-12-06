@@ -19,6 +19,7 @@ import { dealKeys } from '../keys';
 import { isUuid } from '@/lib/uuid';
 import { POLL_GO_LIVE_MS } from '../constants';
 import { useCountdown } from '@/hooks/useCountdown';
+import { ReservePanel } from '@/features/reservations/components/ReservePanel';
 import type { ApiError } from '@/api/http';
 
 export function DealDetailPage() {
@@ -129,10 +130,10 @@ function DealDetailContent({ id }: { id: string }) {
 
             <DealMeta deal={deal} />
 
-            {/* Reserve panel — filled in M3 */}
-            <div id="reserve-panel-placeholder" />
+            {/* Reserve panel — live deals only; renders nothing when not LIVE */}
+            <ReservePanel deal={deal} />
 
-            {/* Explanatory banners — never a bare disabled button */}
+            {/* Explanatory banners for non-live states — never a bare disabled button */}
             {isScheduled && (
               <p className="text-xs text-text-muted border border-border rounded-md px-3 py-2 bg-surface-subtle">
                 This deal hasn't started yet. Come back when the countdown ends.
