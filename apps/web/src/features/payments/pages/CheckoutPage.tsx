@@ -224,7 +224,18 @@ function CheckoutContent({ id }: { id: string }) {
   // Show the processing view as soon as Pay is clicked (submitting) so there
   // is no flicker between the button spinner and the full processing screen.
   // Also covers: machine=pending, server=PAYMENT_PENDING (drift on first load).
-  if (ctx.state === 'submitting' || ctx.state === 'pending' || serverIsPending) {
+  //
+  // IMPORTANT: serverIsPending is only allowed to show the processing view when
+  // the machine itself is not yet in a terminal state. If the machine has already
+  // resolved (declined, invalidCard, idle after POLL_HELD, etc.), stale cached
+  // PAYMENT_PENDING data from an in-flight invalidation refetch must not send
+  // us back to the processing screen and cause a flicker.
+  const machineIsTerminal =
+    ctx.state === 'declined' ||
+    ctx.state === 'invalidCard' ||
+    ctx.state === 'idle' ||
+    ctx.state === 'expired';
+  if (ctx.state === 'submitting' || ctx.state === 'pending' || (serverIsPending && !machineIsTerminal)) {
     return reservation ? (
       <TwoColumnLayout
         left={<CheckoutSummary reservation={reservation} />}

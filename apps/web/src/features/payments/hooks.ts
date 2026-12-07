@@ -84,7 +84,6 @@ export function usePayMutation({ reservationId, dealId, dispatch }: UsePayMutati
       execute((key) => payReservation(reservationId, { cardNumber }, key)),
 
     onSuccess: (data) => {
-      invalidateCaches();
       const status = data?.reservation?.status;
       if (status === 'CONFIRMED') {
         dispatch({ type: 'PAY_200' });
@@ -92,38 +91,49 @@ export function usePayMutation({ reservationId, dealId, dispatch }: UsePayMutati
         // 202 is a success status — treat as pending
         dispatch({ type: 'PAY_202' });
       }
+      // Invalidate after dispatching so the machine has already moved to its
+      // new state before any re-render triggered by cache invalidation occurs.
+      invalidateCaches();
     },
 
     onError: (err: unknown) => {
-      invalidateCaches();
-
+      // Dispatch the machine event first so the state is settled before the
+      // cache invalidation triggers a re-render. Without this ordering, the
+      // stale cached PAYMENT_PENDING status briefly passes the serverIsPending
+      // guard and flashes the processing screen for one frame.
       if (isApiError(err)) {
         if (err.status === 202) {
           // 202 surfaced as error path in some wrapper configs
           dispatch({ type: 'PAY_202' });
+          invalidateCaches();
           return;
         }
         if (isErrorCode(err, 'PAYMENT_FAILED')) {
           dispatch({ type: 'PAY_DECLINED', message: 'Payment was declined. You can try again while your hold lasts.' });
+          invalidateCaches();
           return;
         }
         if (isErrorCode(err, 'INVALID_CARD')) {
           dispatch({ type: 'PAY_INVALID_CARD' });
+          invalidateCaches();
           return;
         }
         if (isErrorCode(err, 'HOLD_EXPIRED')) {
           dispatch({ type: 'PAY_EXPIRED' });
+          invalidateCaches();
           return;
         }
         if (isErrorCode(err, 'INVALID_STATE')) {
           // Reservation is no longer payable — invalidate and let page redirect
           dispatch({ type: 'PAY_ERROR', message: '' });
+          invalidateCaches();
           return;
         }
         if (err.status === 422) {
           // DUPLICATE_REQUEST — rotate key
           reset();
           dispatch({ type: 'PAY_ERROR', message: 'That request is already being processed. Try again in a moment.' });
+          invalidateCaches();
           return;
         }
       }
@@ -132,6 +142,7 @@ export function usePayMutation({ reservationId, dealId, dispatch }: UsePayMutati
         type: 'PAY_ERROR',
         message: err instanceof Error ? err.message : 'Something went wrong. Please try again.',
       });
+      invalidateCaches();
     },
   });
 
