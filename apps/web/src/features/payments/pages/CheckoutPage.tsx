@@ -65,42 +65,88 @@ function CheckoutContent({ id }: { id: string }) {
 
   const reservation = data?.reservation;
 
-  // ── Resume processing if page loads mid-PAYMENT_PENDING ──────────────────
+  // ── Resume correct state when page first loads ───────────────────────────
   useEffect(() => {
-    if (!reservation) return;
-    if (reservation.status === 'PAYMENT_PENDING' && ctx.state === 'idle') {
+    if (!reservation || ctx.state !== 'idle') return;
+    if (reservation.status === 'PAYMENT_PENDING') {
       dispatch({ type: 'PAY_202' });
     }
-  // Only run when reservation first arrives — not on every status change
-  // (the poll resolution block below handles subsequent changes)
+  // Only run when reservation first arrives — subsequent changes handled by
+  // the poll resolution effect and the redirect/sync effect above.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reservation?.id]);
 
   // ── Poll resolution — drive machine from server status changes ────────────
   useEffect(() => {
-    if (!reservation || ctx.state !== 'pending') return;
-    if (reservation.status === 'CONFIRMED') {
-      dispatch({ type: 'POLL_CONFIRMED' });
-    } else if (reservation.status === 'HELD') {
-      dispatch({
-        type: 'POLL_HELD',
-        message: "Payment didn't go through. You can try again.",
-      });
-    } else if (reservation.status === 'EXPIRED') {
-      dispatch({ type: 'POLL_EXPIRED' });
-    }
-  }, [reservation?.status, ctx.state]);
+    if (!reservation) return;
 
-  // ── Redirect non-payable statuses on initial load ─────────────────────────
-  useEffect(() => {
-    if (!reservation || ctx.state !== 'idle') return;
+    // CONFIRMED always wins — even if the machine already moved to expired.
+    // This covers the race: expiry worker fires first → machine goes expired →
+    // payment worker confirms → reservation flips to CONFIRMED.
     if (reservation.status === 'CONFIRMED') {
-      navigate('/my-reservations', { replace: true });
-    } else if (reservation.status === 'CANCELLED') {
-      navigate('/my-reservations', { replace: true });
+      if (ctx.state === 'pending' || ctx.state === 'expired') {
+        dispatch({ type: 'POLL_CONFIRMED' });
+      }
+      return;
     }
-    // EXPIRED is handled by PaymentExpired view — don't redirect, show the view
-  }, [reservation?.status, ctx.state, navigate]);
+
+    // Only process remaining transitions while in pending state
+    if (ctx.state !== 'pending') return;
+
+    if (reservation.status === 'EXPIRED') {
+      dispatch({ type: 'POLL_EXPIRED' });
+    } else if (reservation.status === 'HELD') {
+      const holdExpired = new Date(reservation.expiresAt) <= new Date();
+      if (holdExpired) {
+        dispatch({ type: 'POLL_EXPIRED' });
+      } else {
+        dispatch({
+          type: 'POLL_HELD',
+          message: "Payment didn't go through. You can try again.",
+        });
+      }
+    }
+    // PAYMENT_PENDING: keep waiting — never dispatch anything
+  }, [reservation?.status, reservation?.expiresAt, ctx.state]);
+
+  // ── Redirect / status sync effect ────────────────────────────────────────
+  useEffect(() => {
+    if (!reservation) return;
+
+    // PAYMENT_PENDING: server is still processing — machine must be in pending.
+    // If the machine somehow drifted to idle (race on first load), fix it here.
+    if (reservation.status === 'PAYMENT_PENDING') {
+      if (ctx.state === 'idle') dispatch({ type: 'PAY_202' });
+      return; // Never do anything else while server says PAYMENT_PENDING
+    }
+
+    // CONFIRMED: redirect to My Reservations when machine is idle (page loaded
+    // while already confirmed). If machine is pending the poll resolution effect
+    // shows the success screen on this page — do NOT redirect from here.
+    if (
+      (reservation.status === 'CONFIRMED' || reservation.status === 'CANCELLED') &&
+      ctx.state === 'idle'
+    ) {
+      navigate('/my-reservations', { replace: true });
+      return;
+    }
+
+    // If machine reset to idle (after POLL_HELD) but the hold is now expired,
+    // move straight to the expired view rather than showing the disabled form.
+    if (
+      ctx.state === 'idle' &&
+      reservation.status === 'HELD' &&
+      new Date(reservation.expiresAt) <= new Date()
+    ) {
+      dispatch({ type: 'PAY_EXPIRED' });
+      return;
+    }
+
+    // Server says expired — make sure machine reflects it
+    if (ctx.state === 'idle' && reservation.status === 'EXPIRED') {
+      dispatch({ type: 'PAY_EXPIRED' });
+    }
+  }, [reservation?.status, reservation?.expiresAt, ctx.state, navigate]);
 
   // Track reassurance separately — avoids polluting the machine with display logic
   const [showReassurance, dispatchReassurance] = useReducer(
@@ -112,9 +158,9 @@ function CheckoutContent({ id }: { id: string }) {
     dispatchReassurance('show');
   }, []));
 
-  // Clear reassurance when no longer pending
+  // Clear reassurance when no longer in a processing state
   useEffect(() => {
-    if (ctx.state !== 'pending') dispatchReassurance('clear');
+    if (ctx.state !== 'pending' && ctx.state !== 'submitting') dispatchReassurance('clear');
   }, [ctx.state]);
 
   // ── Pay mutation ──────────────────────────────────────────────────────────
@@ -128,27 +174,30 @@ function CheckoutContent({ id }: { id: string }) {
   if (isLoading) return <CheckoutSkeleton />;
 
   // ── Error state ───────────────────────────────────────────────────────────
-  if (isError) {
+  // During PAYMENT_PENDING we must NEVER show an error — payment might still
+  // succeed. Swallow poll errors silently and keep the processing view.
+  if (isError && ctx.state !== 'pending') {
     const apiErr = isApiError(error) ? error : null;
     if (apiErr?.status === 404) return <NotFoundView />;
     return <ErrorState error={error} onRetry={() => void refetch()} className="py-16" />;
   }
 
-  if (!reservation) return <NotFoundView />;
+  if (!reservation && ctx.state !== 'pending') return <NotFoundView />;
 
-  // ── Expired state (reservation or hold) ──────────────────────────────────
-  const isExpiredStatus = reservation.status === 'EXPIRED';
-  if (ctx.state === 'expired' || isExpiredStatus) {
-    return (
-      <TwoColumnLayout
-        left={<CheckoutSummary reservation={reservation} />}
-        right={<PaymentExpired dealId={reservation.dealId} />}
-      />
-    );
-  }
+  // ── Expired state ────────────────────────────────────────────────────────
+  // NEVER show expired while server says PAYMENT_PENDING — payment might still
+  // succeed. The assignment brief is explicit: never show failure while pending.
+  const serverIsPending = reservation?.status === 'PAYMENT_PENDING';
+  const serverIsConfirmed = reservation?.status === 'CONFIRMED';
+  const isExpiredStatus = reservation?.status === 'EXPIRED';
 
-  // ── Success state ─────────────────────────────────────────────────────────
-  if (ctx.state === 'confirmed' || reservation.status === 'CONFIRMED') {
+  // CONFIRMED always wins at render time — covers the payment/expiry race where
+  // the machine is briefly in `expired` but the server already confirmed.
+  if (ctx.state === 'confirmed' || serverIsConfirmed) {
+    if (!reservation) {
+      navigate('/my-reservations', { replace: true });
+      return null;
+    }
     return (
       <TwoColumnLayout
         left={<CheckoutSummary reservation={reservation} />}
@@ -157,17 +206,42 @@ function CheckoutContent({ id }: { id: string }) {
     );
   }
 
-  // ── Processing state ──────────────────────────────────────────────────────
-  if (ctx.state === 'pending') {
+  // NEVER show expired while server says PAYMENT_PENDING or CONFIRMED.
+  if ((ctx.state === 'expired' || isExpiredStatus) && !serverIsPending && !serverIsConfirmed) {
+    if (!reservation) {
+      // Shouldn't happen, but guard against a render crash
+      return <div className="flex justify-center py-16"><PaymentExpired /></div>;
+    }
     return (
       <TwoColumnLayout
         left={<CheckoutSummary reservation={reservation} />}
-        right={<PaymentProcessing showReassurance={showReassurance} />}
+        right={<PaymentExpired dealId={reservation.dealId} />}
       />
     );
   }
 
+  // ── Processing state ─────────────────────────────────────────────────────
+  // Show the processing view as soon as Pay is clicked (submitting) so there
+  // is no flicker between the button spinner and the full processing screen.
+  // Also covers: machine=pending, server=PAYMENT_PENDING (drift on first load).
+  if (ctx.state === 'submitting' || ctx.state === 'pending' || serverIsPending) {
+    return reservation ? (
+      <TwoColumnLayout
+        left={<CheckoutSummary reservation={reservation} />}
+        right={<PaymentProcessing showReassurance={showReassurance} />}
+      />
+    ) : (
+      // Reservation data temporarily unavailable — show processing without summary
+      <div className="flex justify-center py-16">
+        <PaymentProcessing showReassurance={showReassurance} />
+      </div>
+    );
+  }
+
   // ── Idle / declined / invalidCard / submitting — show payment form ────────
+  // If reservation is somehow null here, show not-found rather than crashing
+  if (!reservation) return <NotFoundView />;
+
   return (
     <TwoColumnLayout
       left={<CheckoutSummary reservation={reservation} />}

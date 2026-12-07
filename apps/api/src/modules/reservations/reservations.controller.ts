@@ -38,7 +38,7 @@ export async function createReservation(
       requestHash
     );
 
-    res.status(result.statusCode).json(result.body);
+    res.status(result!.statusCode).json(result!.body);
   } catch (error) {
     next(error);
   }
@@ -56,7 +56,7 @@ export async function listReservations(req: Request, res: Response, next: NextFu
     // Pull only the validated fields — req.query is ParsedQs, not ListReservationsQuery
     const filters = {
       dealId: req.query.dealId as string | undefined,
-      status: req.query.status as string | undefined,
+      status: req.query.status as 'HELD' | 'PAYMENT_PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED' | undefined,
     };
 
     const reservations = await reservationsService.listReservations(userId, userRole, filters);
@@ -78,6 +78,23 @@ export async function getReservation(
   try {
     const reservation = await reservationsService.getReservationById(req.params.id);
     res.json({ reservation });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /reservations/:id/history
+ * Get status change history for a reservation
+ */
+export async function getReservationHistory(
+  req: Request<ReservationIdParams>,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const history = await reservationsService.getReservationHistory(req.params.id);
+    res.json({ history });
   } catch (error) {
     next(error);
   }

@@ -45,14 +45,15 @@ export function useReservation(id: string) {
 
 // ─── History ──────────────────────────────────────────────────────────────────
 
-/** Fetch the status-change history for a reservation. Falls back gracefully (modules.md 7.3 step 9). */
+/** Fetch the status-change history for a reservation. */
 export function useReservationHistory(id: string) {
   return useQuery({
     queryKey: reservationKeys.history(id),
     queryFn: () => getReservationHistory(id),
     enabled: Boolean(id),
-    // If the endpoint is not yet live, treat 404/500 as "no data" rather than an error
     retry: false,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
 }
 

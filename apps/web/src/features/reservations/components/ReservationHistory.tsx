@@ -20,7 +20,7 @@ export function ReservationHistory({ reservation }: ReservationHistoryProps) {
   const [expanded, setExpanded] = useState(false);
   const { data, isLoading, isError } = useReservationHistory(reservation.id);
 
-  // Build events — either from the history endpoint or the fallback two-event timeline
+  // Build events from the history endpoint, or fall back to created/updated times.
   const events: TimelineEvent[] = (() => {
     if (data?.history && data.history.length > 0) {
       return data.history.map((h) => ({
@@ -29,11 +29,11 @@ export function ReservationHistory({ reservation }: ReservationHistoryProps) {
           ? `${h.fromStatus} → ${h.toStatus}`
           : h.toStatus,
         timestamp: h.createdAt,
-        actor: h.actor?.name ?? (h.actorId ? 'System' : 'System'),
+        actor: h.actor?.name ?? 'System',
       }));
     }
 
-    // Fallback: show created and last-updated
+    // Fallback: show created and last-updated times only
     const fallback: TimelineEvent[] = [
       {
         id: `${reservation.id}-created`,
@@ -78,12 +78,7 @@ export function ReservationHistory({ reservation }: ReservationHistoryProps) {
               <Skeleton className="h-3 w-24" />
             </div>
           )}
-          {isError && (
-            <p className="text-xs text-text-muted ml-4">
-              History unavailable.
-            </p>
-          )}
-          {!isLoading && !isError && (
+          {!isLoading && (
             <StatusTimeline events={events} />
           )}
         </div>

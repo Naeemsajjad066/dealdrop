@@ -95,6 +95,7 @@ export function checkoutReducer(
 
     // ── Poll resolution ──────────────────────────────────────────────────────
     case 'POLL_CONFIRMED':
+      // CONFIRMED always wins — even from expired state (payment/expiry race)
       return { ...ctx, state: 'confirmed', errorMessage: null };
 
     case 'POLL_HELD':

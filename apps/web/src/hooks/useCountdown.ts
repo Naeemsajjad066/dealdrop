@@ -31,18 +31,20 @@ export function useCountdown(targetIso: string | null | undefined): CountdownPar
       return;
     }
 
+    let id: ReturnType<typeof setInterval> | undefined;
+
     function tick() {
       const ms = msUntil(targetRef.current ?? '');
       const next = msToParts(ms);
       setParts(next);
-      if (next.isDone) {
+      if (next.isDone && id !== undefined) {
         clearInterval(id);
       }
     }
 
     tick(); // Immediate first tick
 
-    const id = setInterval(tick, 1000);
+    id = setInterval(tick, 1000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetIso]);

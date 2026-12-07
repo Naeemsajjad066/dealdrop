@@ -290,6 +290,34 @@ export class ReservationsService {
   }
 
   /**
+   * Get reservation status history
+   * Returns all ReservationEvent rows for a reservation in chronological order.
+   * Access: same ownership rules as GET /reservations/:id
+   */
+  async getReservationHistory(reservationId: string) {
+    const events = await prisma.reservationEvent.findMany({
+      where: { reservationId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        fromStatus: true,
+        toStatus: true,
+        actorId: true,
+        createdAt: true,
+        actor: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    return events;
+  }
+
+  /**
    * Get a single reservation by ID
    * Ownership check handled by policy middleware
    */

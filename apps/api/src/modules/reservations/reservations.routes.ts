@@ -6,6 +6,7 @@ import { requireCustomer, requireReservationOwnership } from './reservations.pol
 import {
   createReservationSchema,
   getReservationSchema,
+  getReservationHistorySchema,
   cancelReservationSchema,
   listReservationsSchema,
 } from './reservations.schemas.js';
@@ -13,6 +14,7 @@ import {
   createReservation,
   listReservations,
   getReservation,
+  getReservationHistory,
   cancelReservation,
 } from './reservations.controller.js';
 
@@ -218,6 +220,65 @@ reservationsRouter.get(
   validate(getReservationSchema),
   requireReservationOwnership(),
   getReservation
+);
+
+/**
+ * @swagger
+ * /reservations/{id}/history:
+ *   get:
+ *     summary: Get status change history for a reservation
+ *     description: >
+ *       Returns all status transitions for a reservation in chronological order.
+ *       Same access rules as GET /reservations/:id — customer sees own only,
+ *       manager sees reservations on their deals, admin sees all.
+ *     tags: [Reservations]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ReservationId'
+ *     responses:
+ *       200:
+ *         description: Array of history events
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 history:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                         format: uuid
+ *                       fromStatus:
+ *                         $ref: '#/components/schemas/ReservationStatus'
+ *                         nullable: true
+ *                       toStatus:
+ *                         $ref: '#/components/schemas/ReservationStatus'
+ *                       actorId:
+ *                         type: string
+ *                         format: uuid
+ *                         nullable: true
+ *                       createdAt:
+ *                         type: string
+ *                         format: date-time
+ *                       actor:
+ *                         nullable: true
+ *                         allOf:
+ *                           - $ref: '#/components/schemas/UserRef'
+ *       400:
+ *         $ref: '#/components/responses/ValidationError'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ */
+reservationsRouter.get(
+  '/:id/history',
+  requireAuth,
+  validate(getReservationHistorySchema),
+  requireReservationOwnership(),
+  getReservationHistory
 );
 
 /**

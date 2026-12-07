@@ -46,6 +46,16 @@ export const listReservationsSchema = z.object({
   }).optional(),
 });
 
+/**
+ * Schema for getting reservation history
+ * GET /reservations/:id/history
+ */
+export const getReservationHistorySchema = z.object({
+  params: z.object({
+    id: z.guid(),
+  }),
+});
+
 // Infer types
 export type CreateReservationInput = z.infer<typeof createReservationSchema>['body'];
 export type ListReservationsQuery = z.infer<typeof listReservationsSchema>['query'];
