@@ -104,3 +104,18 @@ export type CreateDealInput = z.infer<typeof createDealSchema>['body'];
 export type UpdateDealInput = z.infer<typeof updateDealSchema>['body'];
 export type ScheduleDealInput = z.infer<typeof scheduleDealSchema>['body'];
 export type AdjustStockInput = z.infer<typeof adjustStockSchema>['body'];
+
+/**
+ * Schema for GET /deals/:id/analytics?from=&to=
+ */
+export const dealAnalyticsSchema = z.object({
+  params: z.object({
+    id: z.guid(),
+  }),
+  query: z.object({
+    from: z.string().datetime({ message: 'from must be a valid ISO 8601 datetime' }).optional(),
+    to:   z.string().datetime({ message: 'to must be a valid ISO 8601 datetime' }).optional(),
+  }),
+});
+
+export type DealAnalyticsQuery = z.infer<typeof dealAnalyticsSchema>['query'];

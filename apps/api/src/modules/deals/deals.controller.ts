@@ -137,6 +137,20 @@ export async function getDealReconciliation(req: Request<DealIdParams>, res: Res
   }
 }
 /**
+ * GET /deals/:id/analytics
+ * Per-deal performance metrics with optional date range.
+ * Accessible by ADMIN or the owning DEAL_MANAGER.
+ */
+export async function getDealAnalytics(req: Request<DealIdParams>, res: Response, next: NextFunction) {
+  try {
+    const { from, to } = req.query as { from?: string; to?: string };
+    const analytics = await dealsService.getAnalytics(req.params.id, from, to);
+    res.json({ analytics });
+  } catch (error) {
+    next(error);
+  }
+}
+/**
  * POST /deals/:id/adjust-stock
  * Admin manually adjusts stock (positive or negative delta).
  * Writes audit trail to ledger.

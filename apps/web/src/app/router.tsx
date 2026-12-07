@@ -50,6 +50,9 @@ const StaffDealDetailPage = lazy(() =>
 const DealLedgerPage = lazy(() =>
   import('@/features/ledger/pages/DealLedgerPage').then((m) => ({ default: m.DealLedgerPage }))
 );
+const DealAnalyticsPage = lazy(() =>
+  import('@/features/analytics/pages/DealAnalyticsPage').then((m) => ({ default: m.DealAnalyticsPage }))
+);
 const StaffReservationsPage = lazy(() =>
   import('@/features/reservations/pages/StaffReservationsPage').then((m) => ({ default: m.StaffReservationsPage }))
 );
@@ -108,6 +111,7 @@ export function AppRouter() {
           <Route path="/staff/deals/:id" element={<S><StaffDealDetailPage /></S>} />
           <Route path="/staff/deals/:id/edit" element={<S><DealFormPage /></S>} />
           <Route path="/staff/deals/:id/ledger" element={<S><DealLedgerPage /></S>} />
+          <Route path="/staff/deals/:id/analytics" element={<S><DealAnalyticsPage /></S>} />
           <Route path="/staff/reservations" element={<S><StaffReservationsPage /></S>} />
           <Route
             path="/staff/users"

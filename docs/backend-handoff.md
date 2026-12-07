@@ -1026,10 +1026,10 @@ No request body. Returns stock to deal. If deal was `SOLD_OUT` and stock returns
 
 | Endpoint | Notes |
 |---|---|
-| Waitlist join/leave/status | NOT IMPLEMENTED |
-| SSE / WebSocket real-time updates | NOT IMPLEMENTED |
-| Analytics endpoints | NOT IMPLEMENTED |
-| Reservation status history (direct endpoint) | Events stored in `reservation_events` table but no endpoint exposes them |
+| `GET /reservations/:id/history` | **IMPLEMENTED** — returns `reservation_events` rows in chronological order |
+| Waitlist join/leave/status | NOT IMPLEMENTED — see §16 for full spec |
+| `GET /deals/:id/events` (SSE) | NOT IMPLEMENTED — see §17 for full spec |
+| `GET /deals/:id/analytics` | NOT IMPLEMENTED — see §18 for full spec |
 | Webhook receiver from payment mock | NOT IMPLEMENTED (brief says "Could") |
 | `GET /deals/:id/reservations` (staff view by deal) | Use `GET /reservations?dealId=<id>` instead |
 
@@ -1731,7 +1731,7 @@ The API uses an HttpOnly cookie (`session`). Browsers handle this automatically 
 | Seed data: 50 customer accounts | Must | **Done** | `seed.ts` creates 50 customers |
 | Seed data: 3 deals (scheduled, live, sold out) | Must | **Done** | `seed.ts` |
 | Hold-expiry race: payment arrives at exact expiry | Must | **Done** | `clock_timestamp()` inside locked transaction; documented in §4 |
-| Reservation status history | Must | **Partial** | `reservation_events` table is written correctly but **no API endpoint exposes it** to the frontend |
+| Reservation status history | Must | **Done** | `GET /reservations/:id/history` implemented; `reservation_events` table exposed |
 | Browse deals with countdown | Must | **Partial** | `GET /deals` returns `goLiveAt` and `endAt` timestamps but no server-clock endpoint exists |
 | "My reservations" page data | Must | **Partial** | `GET /reservations` exists; status history not exposed |
 | HELD reservations cancelled when deal ends | Must | **Partial** | `deal.end` worker transitions status but has a TODO comment — it does **not** cancel HELD reservations or release their stock |
@@ -1742,9 +1742,9 @@ The API uses an HttpOnly cookie (`session`). Browsers handle this automatically 
 | Authorization tests | Must | **Missing** | Same — Postman only |
 | Hold expiry tests | Must | **Missing** | No automated tests |
 | State machine tests | Must | **Missing** | No automated tests |
-| Waitlist (join, offer, exclusive window, notify) | Should | **Missing** | NOT IMPLEMENTED |
-| Real-time updates (SSE/WebSocket) | Should | **Missing** | NOT IMPLEMENTED |
-| Staff analytics (time-to-sell-out, conversion, etc.) | Should | **Missing** | NOT IMPLEMENTED |
+| Waitlist (join, offer, exclusive window, notify) | Should | **Missing** | NOT IMPLEMENTED — see §16 for full spec |
+| Real-time updates (SSE/WebSocket) | Should | **Missing** | NOT IMPLEMENTED — see §17 for full spec |
+| Staff analytics (time-to-sell-out, conversion, etc.) | Should | **Missing** | NOT IMPLEMENTED — see §18 for full spec |
 | Payment webhook from mock to DealDrop | Could | **Missing** | NOT IMPLEMENTED (brief marks this Could) |
 | Virtual waiting room | Could | **Missing** | NOT IMPLEMENTED |
 | Two API instances (horizontal scale test) | Could | **Missing** | NOT IMPLEMENTED |
@@ -2040,3 +2040,256 @@ The seed creates the Samsung TV deal with `status: SCHEDULED` and `goLiveAt: now
 | SSE endpoint (e.g. `GET /deals/:id/events`) | Real-time stock and status push to browser |
 | Analytics endpoints (`GET /deals/:id/analytics`) | Staff dashboard data: conversion rate, expired-hold rate, time-to-sell-out |
 | `GET /users/me` alias | Currently `/auth/me` — a frontend might expect `/users/me` or `/profile` |
+
+---
+
+## 16. Should Feature: Waitlist
+
+### Overview
+
+When a deal reaches `SOLD_OUT`, customers can join a FIFO waitlist. When units are released (cancel, expiry, or admin adjustment that increases stock), the next person in line receives a short exclusive offer window (`WAITLIST_HOLD_SECONDS`, default 300 s / 5 min). If they do not reserve within that window the offer moves to the next person.
+
+### New Data Models
+
+**`waitlist_entries`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | |
+| `deal_id` | UUID FK → deals | Indexed |
+| `user_id` | UUID FK → users | |
+| `position` | Int | 1-based, immutable after creation |
+| `status` | enum | `WAITING \| OFFERED \| EXPIRED \| CONVERTED \| REMOVED` |
+| `offered_at` | Timestamptz? | Set when status moves to OFFERED |
+| `offer_expires_at` | Timestamptz? | `offered_at + WAITLIST_HOLD_SECONDS` |
+| `created_at` | Timestamptz | |
+
+**Unique constraint:** `(deal_id, user_id)` — one entry per customer per deal.
+
+**`waitlist_notifications`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | |
+| `user_id` | UUID FK → users | |
+| `deal_id` | UUID FK → deals | |
+| `type` | enum | `OFFER` |
+| `created_at` | Timestamptz | |
+| `read_at` | Timestamptz? | null = unread |
+
+### New Endpoints
+
+#### `POST /deals/:id/waitlist`
+
+Joins the waitlist. Only allowed when deal is `SOLD_OUT` and the customer has no active reservation (`HELD`, `PAYMENT_PENDING`, `CONFIRMED`) on this deal. Idempotent — returns the existing entry if already joined.
+
+| Field | Value |
+|---|---|
+| Auth | Yes — CUSTOMER only |
+| Origin | Required |
+
+**Success `201`:**
+```json
+{
+  "entry": {
+    "dealId": "uuid", "position": 3, "status": "WAITING", "createdAt": "..."
+  }
+}
+```
+
+**Errors:** `400 INVALID_STATE` (deal not SOLD_OUT), `400 LIMIT_REACHED` (customer already has units), `409 CONFLICT` (already on waitlist — returns existing entry instead).
+
+---
+
+#### `DELETE /deals/:id/waitlist`
+
+Leaves the waitlist. Sets status to `REMOVED`. Only allowed while `WAITING` or `OFFERED`.
+
+**Success `200`:** `{ "message": "Removed from waitlist" }`
+
+---
+
+#### `GET /deals/:id/waitlist/position`
+
+Returns the customer's current position and offer details.
+
+**Success `200`:**
+```json
+{
+  "position": 3,
+  "totalWaiting": 12,
+  "status": "WAITING",
+  "offeredAt": null,
+  "offerExpiresAt": null
+}
+```
+
+When status is `OFFERED`:
+```json
+{
+  "position": 1,
+  "totalWaiting": 11,
+  "status": "OFFERED",
+  "offeredAt": "2026-12-07T10:00:00.000Z",
+  "offerExpiresAt": "2026-12-07T10:05:00.000Z"
+}
+```
+
+**Errors:** `404 NOT_FOUND` if the customer is not on the waitlist.
+
+---
+
+#### `GET /deals/:id/waitlist`
+
+Staff view — returns the full waitlist in position order.
+
+| Auth | ADMIN or owning DEAL_MANAGER |
+
+**Success `200`:**
+```json
+{
+  "waitlist": [
+    { "position": 1, "status": "OFFERED", "user": { "id": "...", "name": "..." }, "offeredAt": "...", "offerExpiresAt": "..." },
+    { "position": 2, "status": "WAITING", "user": { "id": "...", "name": "..." }, "offeredAt": null, "offerExpiresAt": null }
+  ]
+}
+```
+
+---
+
+### New Worker Jobs
+
+| Job | Queue | Trigger | What it does |
+|---|---|---|---|
+| `waitlist.offer` | `deals` | After any stock-return event (cancel/expire/adjust) | Finds next `WAITING` entry for the deal; sets to `OFFERED`; sets `offer_expires_at = now + WAITLIST_HOLD_SECONDS`; writes a `waitlist_notifications` row; publishes `waitlist.offered` SSE event |
+| `waitlist.expire` | `deals` | Repeating every 30 s | Finds `OFFERED` entries where `offer_expires_at <= now`; sets to `EXPIRED`; triggers `waitlist.offer` for the next person |
+
+### Reserve from Waitlist
+
+The existing `POST /deals/:dealId/reservations` endpoint is extended to bypass the `SOLD_OUT` check when the customer has an active `OFFERED` waitlist entry for that deal. After a successful reserve the waitlist entry is updated to `CONVERTED`.
+
+### New Environment Variable
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `WAITLIST_HOLD_SECONDS` | `300` | Exclusive offer window duration in seconds |
+
+---
+
+## 17. Should Feature: Real-time Updates (SSE)
+
+### Overview
+
+A Server-Sent Events endpoint pushes deal and waitlist state changes to the browser. The frontend polling hooks (`useLiveDeal`, `useLiveDeals`) are refactored to consume this stream and fall back to polling when SSE is unavailable.
+
+### New Endpoint
+
+#### `GET /deals/:id/events`
+
+Returns `text/event-stream`. Requires a valid session cookie. Streams events until the client disconnects.
+
+| Field | Value |
+|---|---|
+| Auth | Yes — any role |
+| Response type | `text/event-stream` |
+| Keep-alive | `: ping` comment every 25 s |
+
+**Event types:**
+
+| Event | Data shape | When emitted |
+|---|---|---|
+| `deal.updated` | `{ id, status, availableStock, updatedAt }` | Any deal field change |
+| `deal.live` | `{ dealId, status: "LIVE" }` | Worker transitions SCHEDULED → LIVE |
+| `deal.sold-out` | `{ dealId, status: "SOLD_OUT" }` | availableStock reaches 0 |
+| `deal.ended` | `{ dealId, status: "ENDED" }` | Deal ends |
+| `waitlist.offered` | `{ dealId, position, offerExpiresAt }` | Customer's waitlist turn arrives |
+
+**Wire format:**
+```
+id: 1734523200000
+event: deal.updated
+data: {"id":"uuid","status":"LIVE","availableStock":48,"updatedAt":"2026-12-08T10:00:00.000Z"}
+
+```
+
+### Implementation Notes
+
+- The API publishes events to a Redis pub/sub channel (`deals:<dealId>`) from service layer methods and worker jobs.
+- Each SSE connection subscribes to that channel via `ioredis` and writes to `res`.
+- On client disconnect the subscriber is unsubscribed and the response stream is closed.
+- Reconnection: include `retry: 3000` in the stream. `Last-Event-ID` is accepted but events are not replayed (best-effort).
+- Two API instances will both subscribe to the same Redis channel — horizontal scaling works without sticky sessions.
+
+### New Environment Variable
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SSE_PING_INTERVAL_MS` | `25000` | Interval between keep-alive pings |
+
+---
+
+## 18. Should Feature: Staff Analytics
+
+### Overview
+
+Per-deal analytics endpoint returning conversion rates, hold expiry rates, payment failure rates, revenue figures, and time-to-sell-out. Filterable by date range.
+
+### New Endpoint
+
+#### `GET /deals/:id/analytics?from=<ISO>&to=<ISO>`
+
+| Field | Value |
+|---|---|
+| Auth | Yes — ADMIN or owning DEAL_MANAGER |
+| Query params | `from` (ISO 8601, defaults to deal `createdAt`), `to` (ISO 8601, defaults to now) |
+
+**Success `200`:**
+```json
+{
+  "analytics": {
+    "dealId": "uuid",
+    "period": {
+      "from": "2026-12-01T00:00:00.000Z",
+      "to":   "2026-12-08T23:59:59.000Z"
+    },
+    "totalReservations":    50,
+    "confirmedReservations": 38,
+    "cancelledReservations":  5,
+    "expiredReservations":    7,
+    "conversionRate":       0.76,
+    "expiredHoldRate":      0.14,
+    "paymentFailureRate":   0.08,
+    "timeToSellOutSeconds": 142,
+    "averageHoldUsedSeconds": 312,
+    "waitlistConversions":   4,
+    "revenueConfirmed":   945100,
+    "revenuePotential": 1245100
+  }
+}
+```
+
+**Field definitions:**
+
+| Field | Computed from |
+|---|---|
+| `totalReservations` | COUNT all reservations for the deal within the period |
+| `confirmedReservations` | COUNT where `status = CONFIRMED` |
+| `cancelledReservations` | COUNT where `status = CANCELLED` |
+| `expiredReservations` | COUNT where `status = EXPIRED` |
+| `conversionRate` | `confirmedReservations / totalReservations` |
+| `expiredHoldRate` | `expiredReservations / totalReservations` |
+| `paymentFailureRate` | COUNT `Payment.status IN (DECLINED, INVALID_CARD)` / COUNT all payments for the deal |
+| `timeToSellOutSeconds` | Seconds between deal `goLiveAt` and first ledger entry that brought `availableStock` to 0; `null` if never sold out |
+| `averageHoldUsedSeconds` | Average seconds between `reservation.createdAt` and `reservation.updatedAt` for CONFIRMED reservations |
+| `waitlistConversions` | COUNT `waitlist_entries` where `status = CONVERTED` and within period; `0` if waitlist not implemented |
+| `revenueConfirmed` | SUM `quantity × unitPrice` for CONFIRMED reservations |
+| `revenuePotential` | SUM `quantity × unitPrice` for all reservations (HELD + PENDING + CONFIRMED) |
+
+**Errors:**
+
+| Status | Code | Condition |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Invalid `from`/`to` format |
+| 401 | `UNAUTHORIZED` | No session |
+| 403 | `FORBIDDEN` | Not ADMIN or not owning DEAL_MANAGER |
+| 404 | `NOT_FOUND` | Deal not found |

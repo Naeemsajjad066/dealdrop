@@ -486,6 +486,128 @@ export class DealsService {
     };
   }
   /**
+   * GET /deals/:id/analytics — per-deal performance metrics.
+   * Accessible by ADMIN or the owning DEAL_MANAGER.
+   */
+  async getAnalytics(dealId: string, from?: string, to?: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: { id: true, title: true, goLiveAt: true, createdAt: true, initialStock: true },
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    // Date range — defaults: from = deal createdAt, to = now
+    const fromDate = from ? new Date(from) : deal.createdAt;
+    const toDate   = to   ? new Date(to)   : new Date();
+
+    const whereReservation = {
+      dealId,
+      createdAt: { gte: fromDate, lte: toDate },
+    };
+
+    // Count reservations by status
+    const [counts, payments] = await Promise.all([
+      prisma.reservation.groupBy({
+        by: ['status'],
+        where: whereReservation,
+        _count: { id: true },
+        _sum:   { quantity: true, unitPrice: true },
+      }),
+      prisma.payment.findMany({
+        where: {
+          reservation: { dealId },
+          createdAt: { gte: fromDate, lte: toDate },
+        },
+        select: { status: true },
+      }),
+    ]);
+
+    const countByStatus = Object.fromEntries(
+      counts.map((r) => [r.status, r._count.id])
+    ) as Record<string, number>;
+
+    const total       = counts.reduce((s, r) => s + r._count.id, 0);
+    const confirmed   = countByStatus['CONFIRMED']       ?? 0;
+    const cancelled   = countByStatus['CANCELLED']       ?? 0;
+    const expired     = countByStatus['EXPIRED']         ?? 0;
+
+    const conversionRate    = total > 0 ? confirmed / total : 0;
+    const expiredHoldRate   = total > 0 ? expired   / total : 0;
+
+    const paymentFailures = payments.filter(
+      (p) => p.status === 'DECLINED' || p.status === 'INVALID_CARD'
+    ).length;
+    const paymentFailureRate = payments.length > 0 ? paymentFailures / payments.length : 0;
+
+    // Revenue from confirmed reservations
+    const confirmedRows = counts.filter((r) => r.status === 'CONFIRMED');
+    const revenueConfirmed = confirmedRows.reduce(
+      (s, r) => s + (r._sum.quantity ?? 0) * (r._sum.unitPrice ?? 0), 0
+    );
+    const activeStatuses = ['HELD', 'PAYMENT_PENDING', 'CONFIRMED'];
+    const potentialRows  = counts.filter((r) => activeStatuses.includes(r.status));
+    const revenuePotential = potentialRows.reduce(
+      (s, r) => s + (r._sum.quantity ?? 0) * (r._sum.unitPrice ?? 0), 0
+    );
+
+    // Average hold used (seconds between createdAt and updatedAt for CONFIRMED)
+    const confirmedReservations = await prisma.reservation.findMany({
+      where: { ...whereReservation, status: 'CONFIRMED' },
+      select: { createdAt: true, updatedAt: true },
+    });
+    const avgHoldUsedSeconds = confirmedReservations.length > 0
+      ? Math.round(
+          confirmedReservations.reduce(
+            (s, r) => s + (r.updatedAt.getTime() - r.createdAt.getTime()) / 1000, 0
+          ) / confirmedReservations.length
+        )
+      : 0;
+
+    // Time to sell out: seconds between goLiveAt and first ledger entry that brought stock to 0
+    let timeToSellOutSeconds: number | null = null;
+    if (deal.goLiveAt) {
+      const soldOutEntry = await prisma.stockLedger.findFirst({
+        where: { dealId, type: 'RESERVE' },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      // Check if the deal ever sold out by looking at SOLD_OUT transition
+      const soldOutDeal = await prisma.deal.findFirst({
+        where: { id: dealId },
+        select: { status: true, availableStock: true },
+      });
+      if (soldOutEntry && soldOutDeal && soldOutDeal.availableStock === 0) {
+        timeToSellOutSeconds = Math.round(
+          (soldOutEntry.createdAt.getTime() - deal.goLiveAt.getTime()) / 1000
+        );
+      }
+    }
+
+    return {
+      dealId,
+      period: {
+        from: fromDate.toISOString(),
+        to:   toDate.toISOString(),
+      },
+      totalReservations:    total,
+      confirmedReservations: confirmed,
+      cancelledReservations: cancelled,
+      expiredReservations:   expired,
+      conversionRate:        parseFloat(conversionRate.toFixed(4)),
+      expiredHoldRate:       parseFloat(expiredHoldRate.toFixed(4)),
+      paymentFailureRate:    parseFloat(paymentFailureRate.toFixed(4)),
+      timeToSellOutSeconds,
+      averageHoldUsedSeconds: avgHoldUsedSeconds,
+      waitlistConversions:   0, // populated once waitlist is built
+      revenueConfirmed,
+      revenuePotential,
+    };
+  }
+
+  /**
    * Transition deal to ENDED (called by worker at endAt time)
    * Does not throw — worker jobs must be resilient
    */

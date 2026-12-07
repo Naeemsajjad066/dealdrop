@@ -59,9 +59,9 @@ export function StaffLayout({ children }: StaffLayoutProps) {
     ));
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col">
+    <div className="h-screen overflow-hidden bg-bg flex flex-col">
       {/* Top bar */}
-      <header className="sticky top-0 z-30 bg-surface border-b border-border">
+      <header className="sticky top-0 z-30 bg-surface border-b border-border shrink-0">
         <div className="px-4 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {/* Mobile drawer toggle */}
@@ -92,9 +92,10 @@ export function StaffLayout({ children }: StaffLayoutProps) {
         </div>
       </header>
 
+      {/* Body: sidebar + content — fills remaining viewport height exactly */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar — desktop */}
-        <aside className="hidden lg:flex flex-col w-[232px] shrink-0 border-r border-border bg-surface py-4 px-2 gap-1">
+        {/* Sidebar — desktop, stays fixed while main scrolls */}
+        <aside className="hidden lg:flex flex-col w-[232px] shrink-0 border-r border-border bg-surface py-4 px-2 gap-1 overflow-y-auto">
           {navLinks()}
         </aside>
 
@@ -112,9 +113,11 @@ export function StaffLayout({ children }: StaffLayoutProps) {
           </>
         )}
 
-        {/* Main content */}
-        <main className="flex-1 overflow-y-auto px-6 py-6 max-w-6xl">
-          {children ?? <Outlet />}
+        {/* Main content — only this area scrolls */}
+        <main className="flex-1 overflow-y-auto px-6 py-6">
+          <div className="max-w-6xl">
+            {children ?? <Outlet />}
+          </div>
         </main>
       </div>
     </div>

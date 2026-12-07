@@ -159,14 +159,22 @@ function DealDetailView({
             />
           </div>
 
-          {/* Ledger link */}
+          {/* Ledger and analytics links — only for owner or admin */}
           {actions.has('viewLedger') && (
-            <Link
-              to={`/staff/deals/${deal.id}/ledger`}
-              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-            >
-              View ledger
-            </Link>
+            <div className="flex flex-col gap-2">
+              <Link
+                to={`/staff/deals/${deal.id}/ledger`}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                View ledger
+              </Link>
+              <Link
+                to={`/staff/deals/${deal.id}/analytics`}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                View analytics
+              </Link>
+            </div>
           )}
         </div>
       </div>
