@@ -1,1 +1,13 @@
-{"name":"@dealdrop/shared","version":"1.0.0","type":"module","exports":"./src/index.ts","dependencies":{"zod":"^4.6.7"}}
+{
+  "name": "@dealdrop/shared",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
