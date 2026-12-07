@@ -11,7 +11,7 @@ type ReservationIdParams = { id: string };
 export function requireCustomer(req: Request, _res: Response, next: NextFunction) {
   const role = req.user!.role;
   if (role !== 'CUSTOMER') {
-    throw new AppError(ErrorCodes.FORBIDDEN, 'Only customers can reserve deals', 403);
+    return next(new AppError(ErrorCodes.FORBIDDEN, 'Only customers can reserve deals', 403));
   }
   next();
 }

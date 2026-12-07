@@ -21,10 +21,14 @@ import { isApiError } from '@/api/http';
 // ─── List ─────────────────────────────────────────────────────────────────────
 
 /** Fetch the current user's reservations, optionally filtered. */
-export function useMyReservations(filters: ReservationListFilters = {}) {
+export function useMyReservations(
+  filters: ReservationListFilters = {},
+  options: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: reservationKeys.list(filters),
     queryFn: () => listReservations(filters),
+    enabled: options.enabled !== false,
   });
 }
 

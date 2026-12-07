@@ -12,7 +12,7 @@ type DealIdParams = { id: string };
 export function requireDealManager(req: Request, _res: Response, next: NextFunction) {
   const role = req.user!.role;
   if (role !== 'DEAL_MANAGER' && role !== 'ADMIN') {
-    throw new AppError(ErrorCodes.FORBIDDEN, 'Deal manager access required', 403);
+    return next(new AppError(ErrorCodes.FORBIDDEN, 'Deal manager access required', 403));
   }
   next();
 }

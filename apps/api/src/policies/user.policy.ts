@@ -7,7 +7,7 @@ import { AppError, ErrorCodes } from '@dealdrop/shared';
  */
 export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
   if (req.user!.role !== 'ADMIN') {
-    throw new AppError(ErrorCodes.FORBIDDEN, 'Admin access required', 403);
+    return next(new AppError(ErrorCodes.FORBIDDEN, 'Admin access required', 403));
   }
   next();
 }
@@ -18,7 +18,7 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
  */
 export function requireNotSelf(req: Request, _res: Response, next: NextFunction) {
   if (req.user!.id === req.params.id) {
-    throw new AppError(ErrorCodes.FORBIDDEN, 'Cannot modify your own account', 403);
+    return next(new AppError(ErrorCodes.FORBIDDEN, 'Cannot modify your own account', 403));
   }
   next();
 }

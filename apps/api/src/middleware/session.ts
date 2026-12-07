@@ -33,7 +33,7 @@ export async function sessionMiddleware(req: Request, res: Response, next: NextF
  */
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!req.user) {
-    throw new AppError(ErrorCodes.UNAUTHORIZED, 'Authentication required', 401);
+    return next(new AppError(ErrorCodes.UNAUTHORIZED, 'Authentication required', 401));
   }
   next();
 }
@@ -45,11 +45,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 export function requireRole(...roles: string[]) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (!req.user) {
-      throw new AppError(ErrorCodes.UNAUTHORIZED, 'Authentication required', 401);
+      return next(new AppError(ErrorCodes.UNAUTHORIZED, 'Authentication required', 401));
     }
 
     if (!roles.includes(req.user.role)) {
-      throw new AppError(ErrorCodes.FORBIDDEN, 'Insufficient permissions', 403);
+      return next(new AppError(ErrorCodes.FORBIDDEN, 'Insufficient permissions', 403));
     }
 
     next();

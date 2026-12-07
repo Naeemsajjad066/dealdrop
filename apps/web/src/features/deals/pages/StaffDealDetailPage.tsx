@@ -42,13 +42,35 @@ function DealDetailContent({ id }: { id: string }) {
   const { data, isLoading, isError, error, refetch } = useDeal(id);
   const deal = data?.deal;
 
-  // Fetch recent reservations for this deal (staff view)
-  const { data: resData, isLoading: resLoading } = useMyReservations({ dealId: id });
-  const reservations = resData?.reservations ?? [];
-
   if (isLoading) return <DetailSkeleton />;
   if (isError)   return <ErrorState error={error} onRetry={() => void refetch()} className="py-16" />;
   if (!deal)     return <NotFoundView />;
+
+  return <DealDetailView id={id} deal={deal} user={user ?? null} />;
+}
+
+// ─── Resolved view — deal is guaranteed non-null here ─────────────────────────
+
+function DealDetailView({
+  id,
+  deal,
+  user,
+}: {
+  id: string;
+  deal: NonNullable<ReturnType<typeof useDeal>['data']>['deal'];
+  user: ReturnType<typeof useSession>['user'];
+}) {
+  // Ownership check — computed once deal is resolved.
+  // Brief: manager sees reservations and ledger on own deals only.
+  const isOwner = user
+    ? user.role === 'ADMIN' || deal.ownerId === user.id
+    : false;
+
+  const { data: resData, isLoading: resLoading } = useMyReservations(
+    { dealId: id },
+    { enabled: isOwner },
+  );
+  const reservations = resData?.reservations ?? [];
 
   const actions = user
     ? getDealActions({ status: deal.status, ownerId: deal.ownerId }, { id: user.id, role: user.role })
@@ -149,11 +171,13 @@ function DealDetailContent({ id }: { id: string }) {
         </div>
       </div>
 
-      {/* Recent reservations */}
-      <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-text">Recent reservations</h2>
-        <RecentReservationsTable reservations={reservations} loading={resLoading} dealId={deal.id} />
-      </section>
+      {/* Recent reservations — only for deal owner or admin */}
+      {isOwner && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-sm font-semibold text-text">Recent reservations</h2>
+          <RecentReservationsTable reservations={reservations} loading={resLoading} dealId={deal.id} />
+        </section>
+      )}
     </div>
   );
 }

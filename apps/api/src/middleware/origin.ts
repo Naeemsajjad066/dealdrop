@@ -22,22 +22,22 @@ export function checkOrigin(req: Request, res: Response, next: NextFunction) {
   const env = getEnv();
 
   if (!origin) {
-    throw new AppError(
+    return next(new AppError(
       ErrorCodes.FORBIDDEN,
       'Origin header is required',
       403
-    );
+    ));
   }
 
   // Build the set of allowed origins, filtering out any empty strings.
   const allowed = [env.APP_ORIGIN, env.SWAGGER_ORIGIN].filter(Boolean);
 
   if (!allowed.includes(origin)) {
-    throw new AppError(
+    return next(new AppError(
       ErrorCodes.FORBIDDEN,
       'Origin not allowed',
       403
-    );
+    ));
   }
 
   next();
