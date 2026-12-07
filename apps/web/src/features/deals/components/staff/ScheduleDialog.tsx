@@ -18,11 +18,20 @@ interface ScheduleDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** datetime-local value for "now + offsetMinutes" — useful for default values. */
-function localDatetimeValue(offsetMinutes = 5): string {
+/**
+ * Returns a "YYYY-MM-DDTHH:mm" string in the browser's LOCAL timezone,
+ * which is the format datetime-local inputs expect.
+ * toISOString() gives UTC — using it directly causes the input to show a
+ * time that is offset by the user's timezone.
+ */
+function localDatetimeValue(offsetMinutes = 3): string {
   const d = new Date(Date.now() + offsetMinutes * 60_000);
-  // Format: "YYYY-MM-DDTHH:mm" (no seconds, no Z — browsers want local time)
-  return d.toISOString().slice(0, 16);
+  // Pad a number to two digits
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  );
 }
 
 export function ScheduleDialog({ dealId, open, onOpenChange }: ScheduleDialogProps) {
@@ -42,8 +51,8 @@ export function ScheduleDialog({ dealId, open, onOpenChange }: ScheduleDialogPro
   } = useForm<ScheduleFormValues>({
     resolver: zodResolver(scheduleSchema),
     defaultValues: {
-      goLiveAt: localDatetimeValue(5),
-      endAt:    localDatetimeValue(65),
+      goLiveAt: localDatetimeValue(3),
+      endAt:    localDatetimeValue(63),
     },
   });
 
