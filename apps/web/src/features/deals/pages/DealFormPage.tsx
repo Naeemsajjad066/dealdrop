@@ -53,17 +53,18 @@ function CreateForm() {
   }
 
   return (
-    <div className="max-w-2xl flex flex-col gap-6">
+    <div className="max-w-[1120px] mx-auto w-full flex flex-col gap-4">
       <PageHeader
         title="New deal"
         description="Fill in the details to create a draft deal."
-        action={
-          <Link to="/staff/deals" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Cancel
-          </Link>
-        }
       />
-      <DealForm onSubmit={handleSubmit} loading={isPending} submitLabel="Create deal" />
+      <DealForm
+        onSubmit={handleSubmit}
+        loading={isPending}
+        submitLabel="Create deal"
+        layout="two-column"
+        cancelHref="/staff/deals"
+      />
     </div>
   );
 }
