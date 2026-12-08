@@ -8,7 +8,7 @@ export const createDealSchema = z.object({
   body: z.object({
     title: z.string().min(1).max(200).trim(),
     description: z.string().min(1).max(2000).trim(),
-    imageUrl: z.string().url().trim(),
+    imageUrl: z.string().min(1).max(500).trim(),
     originalPrice: z.number().int().positive(),
     dealPrice: z.number().int().positive(),
     initialStock: z.number().int().positive(),
@@ -31,7 +31,7 @@ export const updateDealSchema = z.object({
   body: z.object({
     title: z.string().min(1).max(200).trim().optional(),
     description: z.string().min(1).max(2000).trim().optional(),
-    imageUrl: z.string().url().trim().optional(),
+    imageUrl: z.string().min(1).max(500).trim().optional(),
     originalPrice: z.number().int().positive().optional(),
     dealPrice: z.number().int().positive().optional(),
     initialStock: z.number().int().positive().optional(),

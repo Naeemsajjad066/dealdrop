@@ -5,11 +5,12 @@
  * modules.md 9.3 step 5 · requirements.md 7.8, 10
  */
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { ImageUpload } from '@/components/ui/image-upload';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { dealFormSchema, type DealFormValues } from '../../schemas';
 import { discountPercent } from '@/lib/money';
@@ -29,6 +30,7 @@ export function DealForm({ defaultValues, loading, onSubmit, submitLabel = 'Save
     handleSubmit,
     watch,
     reset,
+    control,
     formState: { errors },
   } = useForm<DealFormValues>({
     resolver: zodResolver(dealFormSchema),
@@ -64,7 +66,6 @@ export function DealForm({ defaultValues, loading, onSubmit, submitLabel = 'Save
 
   const originalPrice = Number(watch('originalPrice') ?? 0);
   const dealPrice     = Number(watch('dealPrice') ?? 0);
-  const imageUrl      = watch('imageUrl') ?? '';
   const initialStock  = Number(watch('initialStock') ?? 0);
   const perLimit      = Number(watch('perCustomerLimit') ?? 0);
   const pct           = discountPercent(originalPrice, dealPrice);
@@ -87,18 +88,19 @@ export function DealForm({ defaultValues, loading, onSubmit, submitLabel = 'Save
           <Textarea id="description" rows={4} error={!!errors.description} {...register('description')} />
         </Field>
 
-        <Field label="Image URL" error={errors.imageUrl?.message}>
-          <Input id="imageUrl" type="url" error={!!errors.imageUrl} {...register('imageUrl')} />
-          {/* Image preview */}
-          {imageUrl && !errors.imageUrl && (
-            <img
-              src={imageUrl}
-              alt="Preview"
-              className="mt-2 w-full max-w-xs aspect-[4/3] rounded-lg border border-border object-cover bg-surface-subtle"
-              onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-              onLoad={(e)  => { (e.currentTarget as HTMLImageElement).style.display = 'block'; }}
-            />
-          )}
+        <Field label="Image" error={errors.imageUrl?.message}>
+          <Controller
+            name="imageUrl"
+            control={control}
+            render={({ field }) => (
+              <ImageUpload
+                value={field.value}
+                onChange={field.onChange}
+                error={!!errors.imageUrl}
+                disabled={loading}
+              />
+            )}
+          />
         </Field>
       </section>
 

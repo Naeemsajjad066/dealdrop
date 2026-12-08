@@ -22,11 +22,11 @@ export const DEAL_STATUS_LABELS: Record<DealStatus, string> = {
 export type BadgeVariant = 'neutral' | 'accent' | 'success' | 'danger' | 'warning' | 'muted';
 
 export const DEAL_STATUS_BADGE: Record<DealStatus, BadgeVariant> = {
-  DRAFT: 'neutral',
-  SCHEDULED: 'accent',
-  LIVE: 'success',
-  SOLD_OUT: 'danger',
-  ENDED: 'muted',
+  DRAFT: 'neutral',      // Gray - not published
+  SCHEDULED: 'warning',   // Yellow/Orange - upcoming
+  LIVE: 'success',        // Green - active now (already correct)
+  SOLD_OUT: 'danger',     // Red - out of stock (already correct)
+  ENDED: 'danger',        // Red - finished
 };
 
 // ─── Reservation status ───────────────────────────────────────────────────────

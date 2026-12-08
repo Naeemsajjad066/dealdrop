@@ -10,7 +10,7 @@ import { z } from 'zod';
 export const dealFormSchema = z.object({
   title:            z.string().min(1, 'Title is required.').max(200, 'Max 200 characters.'),
   description:      z.string().min(1, 'Description is required.').max(2000, 'Max 2000 characters.'),
-  imageUrl:         z.string().url('Must be a valid URL.'),
+  imageUrl:         z.string().min(1, 'Image is required.').max(500, 'URL too long.'),
   originalPrice:    z.coerce.number().int('Must be a whole number.').positive('Must be positive.'),
   dealPrice:        z.coerce.number().int('Must be a whole number.').positive('Must be positive.'),
   initialStock:     z.coerce.number().int('Must be a whole number.').positive('Must be positive.'),

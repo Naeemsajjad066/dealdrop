@@ -23,6 +23,7 @@ import { LifecycleStepper } from '@/components/domain/LifecycleStepper';
 import { ReservationStatusBadge } from '@/components/domain/ReservationStatusBadge';
 import { DealHero } from '../components/customer/DealHero';
 import { DealDetailMetrics } from '../components/staff/DealDetailMetrics';
+import { DealActionsMenu } from '../components/staff/DealActionsMenu';
 import { useDeal } from '../hooks';
 import { getShortDealId } from '../staffUtils';
 import { useMyReservations } from '@/features/reservations/hooks';
@@ -180,6 +181,21 @@ function DealDetailView({
             className="mt-1"
           />
         </div>
+
+        {/* Action buttons */}
+        {user && isOwner && (
+          <div className="shrink-0 flex items-center gap-2">
+            {deal.status === 'DRAFT' && (
+              <Link
+                to={`/staff/deals/${deal.id}/edit`}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                Edit
+              </Link>
+            )}
+            <DealActionsMenu deal={deal} user={user} compact={false} />
+          </div>
+        )}
       </div>
 
       {/* Four equal metric cards (owner/admin only) */}
