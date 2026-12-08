@@ -53,14 +53,20 @@ export async function listReservations(req: Request, res: Response, next: NextFu
     const userId = req.user!.id;
     const userRole = req.user!.role;
 
-    // Pull only the validated fields — req.query is ParsedQs, not ListReservationsQuery
     const filters = {
       dealId: req.query.dealId as string | undefined,
       status: req.query.status as 'HELD' | 'PAYMENT_PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED' | undefined,
+      q: typeof req.query.q === 'string' ? req.query.q : undefined,
+      from: typeof req.query.from === 'string' ? req.query.from : undefined,
+      to: typeof req.query.to === 'string' ? req.query.to : undefined,
+      sortBy: req.query.sortBy as 'createdAt' | 'total' | undefined,
+      sortDir: req.query.sortDir as 'asc' | 'desc' | undefined,
+      page: req.query.page ? Number(req.query.page) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
     };
 
-    const reservations = await reservationsService.listReservations(userId, userRole, filters);
-    res.json({ reservations });
+    const result = await reservationsService.listReservations(userId, userRole, filters);
+    res.json(result);
   } catch (error) {
     next(error);
   }

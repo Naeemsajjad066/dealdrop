@@ -118,20 +118,37 @@ function DataTable<T>({
             ))
           ) : data.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="px-4">
-                <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
+              <td colSpan={columns.length} className="p-0">
+                <EmptyState
+                  title={emptyTitle}
+                  description={emptyDescription}
+                  action={emptyAction}
+                  className="px-4 py-12"
+                />
               </td>
             </tr>
           ) : (
             data.map((row) => (
               <tr
                 key={getRowKey(row)}
+                tabIndex={onRowClick ? 0 : undefined}
                 className={cn(
                   'border-b border-border last:border-0',
                   'hover:bg-surface-subtle transition-colors',
-                  onRowClick && 'cursor-pointer',
+                  onRowClick &&
+                    'cursor-pointer focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2',
                 )}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
               >
                 {columns.map((col) => (
                   <td

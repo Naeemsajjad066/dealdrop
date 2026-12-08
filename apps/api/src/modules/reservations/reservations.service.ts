@@ -269,24 +269,154 @@ export class ReservationsService {
   /**
    * List reservations — scoped by role
    * Customer: own only | Deal Manager: own deals | Admin: all
+   * Supports search (q), dealId, date range (from/to), status, sorting, pagination, counts,
+   * and exact status-transition timestamp (`activityAt`) from ReservationEvent.
    */
   async listReservations(userId: string, userRole: string, filters?: ListReservationsQuery) {
-    const where: Prisma.ReservationWhereInput = {};
+    const baseWhere: Prisma.ReservationWhereInput = {};
 
     if (userRole === 'CUSTOMER') {
-      where.userId = userId;
+      baseWhere.userId = userId;
     } else if (userRole === 'DEAL_MANAGER') {
-      where.deal = { ownerId: userId };
+      baseWhere.deal = { ownerId: userId };
     }
 
-    if (filters?.dealId) where.dealId = filters.dealId;
-    if (filters?.status) where.status = filters.status;
+    if (filters?.dealId) {
+      baseWhere.dealId = filters.dealId;
+    }
 
-    return prisma.reservation.findMany({
-      where,
-      select: reservationSelect,
-      orderBy: { createdAt: 'desc' },
+    if (filters?.from || filters?.to) {
+      const createdAtFilter: Prisma.DateTimeFilter = {};
+      if (filters.from) {
+        const fromDate = new Date(filters.from);
+        if (!Number.isNaN(fromDate.getTime())) {
+          createdAtFilter.gte = fromDate;
+        }
+      }
+      if (filters.to) {
+        const toDate = new Date(filters.to);
+        if (!Number.isNaN(toDate.getTime())) {
+          createdAtFilter.lte = toDate;
+        }
+      }
+      if (createdAtFilter.gte || createdAtFilter.lte) {
+        baseWhere.createdAt = createdAtFilter;
+      }
+    }
+
+    const qTrimmed = filters?.q?.trim().replace(/^#/, '');
+    if (qTrimmed) {
+      const orConditions: Prisma.ReservationWhereInput[] = [
+        { user: { name: { contains: qTrimmed, mode: 'insensitive' } } },
+        { user: { email: { contains: qTrimmed, mode: 'insensitive' } } },
+      ];
+      if (/^[0-9a-f-]+$/i.test(qTrimmed)) {
+        const idMatches = await prisma.$queryRaw<{ id: string }[]>`
+          SELECT id::text AS id FROM reservations WHERE id::text ILIKE ${`${qTrimmed}%`}
+        `;
+        if (idMatches.length > 0) {
+          orConditions.push({ id: { in: idMatches.map((m) => m.id) } });
+        }
+      }
+      baseWhere.OR = orConditions;
+    }
+
+    const emptyCounts = {
+      all: 0,
+      HELD: 0,
+      PAYMENT_PENDING: 0,
+      CONFIRMED: 0,
+      CANCELLED: 0,
+      EXPIRED: 0,
+    };
+
+    const groupedCounts = await prisma.reservation.groupBy({
+      by: ['status'],
+      where: baseWhere,
+      _count: { _all: true },
     });
+
+    const counts = { ...emptyCounts };
+    for (const row of groupedCounts) {
+      counts[row.status] = row._count._all;
+      counts.all += row._count._all;
+    }
+
+    const where: Prisma.ReservationWhereInput = filters?.status
+      ? { ...baseWhere, status: filters.status }
+      : baseWhere;
+
+    const sortBy = filters?.sortBy ?? 'createdAt';
+    const sortDir = filters?.sortDir ?? 'desc';
+    const isPaginated = filters?.page !== undefined || filters?.limit !== undefined;
+    const effectiveLimit = isPaginated ? (filters?.limit ?? 20) : undefined;
+    const effectivePage = isPaginated ? (filters?.page ?? 1) : 1;
+
+    let rows;
+    if (sortBy === 'total') {
+      const allMatching = await prisma.reservation.findMany({
+        where,
+        select: reservationSelect,
+        orderBy: { createdAt: 'desc' },
+      });
+      allMatching.sort((a, b) => {
+        const diff = a.unitPrice * a.quantity - b.unitPrice * b.quantity;
+        if (diff !== 0) return sortDir === 'asc' ? diff : -diff;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+      if (isPaginated && effectiveLimit) {
+        const start = (effectivePage - 1) * effectiveLimit;
+        rows = allMatching.slice(start, start + effectiveLimit);
+      } else {
+        rows = allMatching;
+      }
+    } else {
+      const skip = isPaginated && effectiveLimit ? (effectivePage - 1) * effectiveLimit : undefined;
+      rows = await prisma.reservation.findMany({
+        where,
+        select: reservationSelect,
+        orderBy: { createdAt: sortDir },
+        ...(skip !== undefined ? { skip } : {}),
+        ...(effectiveLimit !== undefined ? { take: effectiveLimit } : {}),
+      });
+    }
+
+    const ids = rows.map((r) => r.id);
+    const activityMap = new Map<string, string>();
+    if (ids.length > 0) {
+      const events = await prisma.reservationEvent.findMany({
+        where: { reservationId: { in: ids } },
+        orderBy: { createdAt: 'desc' },
+        select: { reservationId: true, toStatus: true, createdAt: true },
+      });
+
+      const statusById = new Map(rows.map((r) => [r.id, r.status]));
+      for (const ev of events) {
+        if (activityMap.has(ev.reservationId)) continue;
+        if (ev.toStatus === statusById.get(ev.reservationId)) {
+          activityMap.set(ev.reservationId, ev.createdAt.toISOString());
+        }
+      }
+    }
+
+    const reservations = rows.map((r) => ({
+      ...r,
+      activityAt: activityMap.get(r.id) ?? null,
+    }));
+
+    const total = filters?.status ? counts[filters.status] : counts.all;
+    const totalPages = effectiveLimit ? Math.max(1, Math.ceil(total / effectiveLimit)) : 1;
+
+    return {
+      reservations,
+      pagination: {
+        page: effectivePage,
+        limit: effectiveLimit ?? total,
+        total,
+        totalPages,
+      },
+      counts,
+    };
   }
 
   /**

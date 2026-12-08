@@ -2,7 +2,7 @@
  * Reservation query and mutation hooks.
  * modules.md 7.3 steps 3, 6, 7 · requirements.md 7.4, 7.6
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -15,6 +15,7 @@ import {
 import { reservationKeys, type ReservationListFilters } from './keys';
 import { dealKeys } from '@/features/deals/keys';
 import { useIdempotentAction } from '@/hooks/useIdempotentAction';
+import { usePageVisibility } from '@/hooks/usePageVisibility';
 import { getErrorMessage, isErrorCode } from '@/lib/errors';
 import { isApiError } from '@/api/http';
 
@@ -29,6 +30,35 @@ export function useMyReservations(
     queryKey: reservationKeys.list(filters),
     queryFn: () => listReservations(filters),
     enabled: options.enabled !== false,
+  });
+}
+
+/**
+ * Staff reservation list with live polling for HELD and PAYMENT_PENDING records.
+ * Polls every 3s when any visible reservation is HELD or PAYMENT_PENDING, 15s otherwise.
+ * Preserves previous data during pagination/refetch to keep scroll position and open drawer.
+ */
+export function useLiveStaffReservations(
+  filters: ReservationListFilters = {},
+  options: { enabled?: boolean } = {},
+) {
+  const isVisible = usePageVisibility();
+
+  return useQuery({
+    queryKey: reservationKeys.list(filters),
+    queryFn: () => listReservations(filters),
+    enabled: options.enabled !== false,
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+    refetchIntervalInBackground: false,
+    refetchInterval: (query) => {
+      if (!isVisible) return false;
+      const list = query.state.data?.reservations ?? [];
+      const hasInFlight = list.some(
+        (r) => r.status === 'HELD' || r.status === 'PAYMENT_PENDING',
+      );
+      return hasInFlight ? 3_000 : 15_000;
+    },
   });
 }
 

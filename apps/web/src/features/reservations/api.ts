@@ -8,18 +8,42 @@ import { http } from '@/api/http';
 import type { components } from '@/api/schema';
 import type { ReservationListFilters } from './keys';
 
-export type Reservation = components['schemas']['Reservation'];
+export type Reservation = components['schemas']['Reservation'] & {
+  activityAt?: string | null;
+};
+
+export interface ReservationPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export type ReservationStatusCounts = Record<'all' | Reservation['status'], number>;
+
+export interface ListReservationsResponse {
+  reservations: Reservation[];
+  pagination?: ReservationPagination;
+  counts?: ReservationStatusCounts;
+}
 
 // ─── List ─────────────────────────────────────────────────────────────────────
 
 export function listReservations(
   filters: ReservationListFilters = {},
-): Promise<{ reservations: Reservation[] }> {
+): Promise<ListReservationsResponse> {
   const params = new URLSearchParams();
   if (filters.dealId) params.set('dealId', filters.dealId);
   if (filters.status) params.set('status', filters.status);
+  if (filters.q && filters.q.trim()) params.set('q', filters.q.trim());
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.sortBy) params.set('sortBy', filters.sortBy);
+  if (filters.sortDir) params.set('sortDir', filters.sortDir);
+  if (filters.page !== undefined) params.set('page', String(filters.page));
+  if (filters.limit !== undefined) params.set('limit', String(filters.limit));
   const qs = params.toString();
-  return http.get<{ reservations: Reservation[] }>(
+  return http.get<ListReservationsResponse>(
     `/reservations${qs ? `?${qs}` : ''}`,
   );
 }

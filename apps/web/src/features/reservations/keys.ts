@@ -3,9 +3,19 @@
  * requirements.md 7.4, 7.6 · modules.md 7.1
  */
 
+export type ReservationSortBy = 'createdAt' | 'total';
+export type ReservationSortDir = 'asc' | 'desc';
+
 export interface ReservationListFilters {
   dealId?: string;
   status?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+  sortBy?: ReservationSortBy;
+  sortDir?: ReservationSortDir;
+  page?: number;
+  limit?: number;
 }
 
 export const reservationKeys = {
