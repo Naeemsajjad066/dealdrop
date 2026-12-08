@@ -183,9 +183,14 @@ export class DealsService {
   }
 
   /**
-   * Get a single deal by ID
+   * Get a single deal by ID.
+   * Attaches server-calculated reservation metrics when requested by ADMIN
+   * or the owning DEAL_MANAGER.
    */
-  async getDealById(id: string) {
+  async getDealById(
+    id: string,
+    viewer?: { userId: string; userRole: string },
+  ) {
     const deal = await prisma.deal.findUnique({
       where: { id },
       select: dealSelect,
@@ -195,7 +200,69 @@ export class DealsService {
       throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
     }
 
-    return deal;
+    const canViewMetrics =
+      viewer &&
+      (viewer.userRole === 'ADMIN' ||
+        (viewer.userRole === 'DEAL_MANAGER' && deal.ownerId === viewer.userId));
+
+    if (!canViewMetrics) {
+      return deal;
+    }
+
+    const reservations = await prisma.reservation.findMany({
+      where: { dealId: id },
+      select: {
+        status: true,
+        quantity: true,
+        unitPrice: true,
+      },
+    });
+
+    let unitsSold = 0;
+    let heldUnits = 0;
+    let confirmedValue = 0;
+    const outcomes = {
+      confirmed: 0,
+      held: 0,
+      processing: 0,
+      cancelled: 0,
+      expired: 0,
+      totalReservations: reservations.length,
+    };
+
+    for (const r of reservations) {
+      switch (r.status) {
+        case 'CONFIRMED':
+          outcomes.confirmed += 1;
+          unitsSold += r.quantity;
+          confirmedValue += r.unitPrice * r.quantity;
+          break;
+        case 'HELD':
+          outcomes.held += 1;
+          heldUnits += r.quantity;
+          break;
+        case 'PAYMENT_PENDING':
+          outcomes.processing += 1;
+          heldUnits += r.quantity;
+          break;
+        case 'CANCELLED':
+          outcomes.cancelled += 1;
+          break;
+        case 'EXPIRED':
+          outcomes.expired += 1;
+          break;
+      }
+    }
+
+    return {
+      ...deal,
+      metrics: {
+        unitsSold,
+        heldUnits,
+        confirmedValue,
+        outcomes,
+      },
+    };
   }
 
   /**

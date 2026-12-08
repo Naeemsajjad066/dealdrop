@@ -2,9 +2,24 @@ import { http } from '@/api/http';
 import type { components } from '@/api/schema';
 import type { DealListFilters } from './keys';
 
+export interface DealMetrics {
+  unitsSold: number;
+  heldUnits: number;
+  confirmedValue: number;
+  outcomes: {
+    confirmed: number;
+    held: number;
+    processing: number;
+    cancelled: number;
+    expired: number;
+    totalReservations: number;
+  };
+}
+
 export type Deal = components['schemas']['Deal'] & {
   confirmedUnits?: number;
   heldUnits?: number;
+  metrics?: DealMetrics;
 };
 
 export interface DealPagination {

@@ -35,7 +35,10 @@ export async function listDeals(req: Request, res: Response, next: NextFunction)
  */
 export async function getDeal(req: Request<DealIdParams>, res: Response, next: NextFunction) {
   try {
-    const deal = await dealsService.getDealById(req.params.id);
+    const deal = await dealsService.getDealById(req.params.id, {
+      userId: req.user!.id,
+      userRole: req.user!.role,
+    });
     res.json({ deal });
   } catch (error) {
     next(error);

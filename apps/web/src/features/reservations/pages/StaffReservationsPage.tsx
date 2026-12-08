@@ -728,7 +728,6 @@ export function StaffReservationsPage() {
             sortBy={sortBy}
             sortDir={sortDir}
             onSortChange={(key) => handleSortChange(key as ReservationSortBy)}
-            className="max-h-[calc(100vh-300px)] overflow-y-auto"
           />
         </div>
       )}

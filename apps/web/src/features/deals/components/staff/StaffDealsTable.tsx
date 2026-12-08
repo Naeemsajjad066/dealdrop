@@ -232,7 +232,6 @@ export function StaffDealsTable({
           sortBy={sortBy}
           sortDir={sortDir}
           onSortChange={onSortChange ? (key) => onSortChange(key as DealSortBy) : undefined}
-          className="max-h-[calc(100vh-280px)] overflow-y-auto"
         />
       </div>
 
