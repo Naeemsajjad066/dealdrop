@@ -1,20 +1,18 @@
 /**
- * A single reservation row for the My Reservations list.
- * Shows: deal image + title, quantity, total, status badge, hold countdown,
- *        and context-aware action buttons.
+ * A single reservation card for the My Reservations grid.
+ * Anatomy mirrors DealCard: full-width image on top, structured content below.
  *
  * Action matrix (requirements.md 7.6):
- *   HELD             → Hold countdown · Pay (→ /checkout/:id) · Cancel
- *   PAYMENT_PENDING  → "Processing payment" indicator · link to checkout (no cancel)
- *   CONFIRMED        → View only
- *   CANCELLED        → View only
- *   EXPIRED          → View only · link to the deal
+ *   HELD             → Hold countdown · Pay · Cancel
+ *   PAYMENT_PENDING  → Processing indicator · View payment status
+ *   CONFIRMED        → View deal
+ *   CANCELLED        → View deal (ghost)
+ *   EXPIRED          → View deal
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ReservationStatusBadge } from '@/components/domain/ReservationStatusBadge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { formatMoney } from '@/lib/money';
 import { HoldCountdown } from './HoldCountdown';
 import { CancelReservationDialog } from './CancelReservationDialog';
@@ -37,116 +35,137 @@ export function ReservationCard({ reservation }: ReservationCardProps) {
   const deal = reservation.deal;
   const total = reservation.unitPrice * reservation.quantity;
 
-  const isHeld = reservation.status === 'HELD';
-  const isPending = reservation.status === 'PAYMENT_PENDING';
-  const isExpired = reservation.status === 'EXPIRED';
+  const isHeld      = reservation.status === 'HELD';
+  const isPending   = reservation.status === 'PAYMENT_PENDING';
+  const isExpired   = reservation.status === 'EXPIRED';
+  const isConfirmed = reservation.status === 'CONFIRMED';
+  const isCancelled = reservation.status === 'CANCELLED';
+  const isDimmed    = isExpired || isCancelled;
 
   return (
-    <article className="rounded-lg border border-border bg-surface p-4 flex flex-col gap-3">
-      {/* Top row: image + main info */}
-      <div className="flex gap-3">
-        {/* Deal image thumbnail */}
+    <article className="rounded-lg border border-border bg-surface overflow-hidden flex flex-col">
+
+      {/* ── Full-width image — 16:9, same pattern as DealCard ─────────── */}
+      <div className="w-full aspect-video bg-surface-subtle overflow-hidden rounded-t-lg">
         {deal?.imageUrl ? (
           <img
             src={deal.imageUrl}
-            alt={deal.title ?? 'Deal'}
-            className="w-16 h-16 rounded-md border border-border object-cover shrink-0 bg-surface-subtle"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.display = 'none';
-            }}
+            alt={deal?.title ?? 'Deal'}
+            loading="lazy"
+            className={`w-full h-full object-cover transition-opacity duration-200 ${isDimmed ? 'opacity-50' : ''}`}
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
           />
         ) : (
-          <div className="w-16 h-16 rounded-md border border-border bg-surface-subtle shrink-0" />
+          <div className="w-full h-full flex items-center justify-center">
+            <span className="text-xs text-text-subtle">No image</span>
+          </div>
+        )}
+      </div>
+
+      {/* ── Content area ──────────────────────────────────────────────── */}
+      <div className="flex flex-col flex-1 p-4 gap-3">
+
+        {/* Status badge + title */}
+        <div className="flex flex-col gap-1.5">
+          <ReservationStatusBadge status={reservation.status} className="self-start" />
+          <p className="text-sm font-semibold text-text leading-snug line-clamp-2">
+            {deal?.title ?? 'Deal'}
+          </p>
+        </div>
+
+        {/* Price block */}
+        <div className="flex flex-col gap-0.5">
+          <p className="text-base font-semibold text-text tabular">
+            {formatMoney(total)}
+          </p>
+          <p className="text-xs text-text-muted tabular">
+            {reservation.quantity} {reservation.quantity === 1 ? 'unit' : 'units'} × {formatMoney(reservation.unitPrice)}
+          </p>
+        </div>
+
+        {/* Hold countdown — urgent tinted panel */}
+        {isHeld && (
+          <div className="rounded-md bg-warning-subtle border border-warning/20 px-3 py-2">
+            <p className="text-[11px] font-medium text-warning mb-0.5 uppercase tracking-wide">Time left to pay</p>
+            <HoldCountdown expiresAt={reservation.expiresAt} size="inline" className="pl-0" />
+          </div>
         )}
 
-        {/* Info */}
-        <div className="flex-1 min-w-0 flex flex-col gap-1">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-sm font-medium text-text leading-snug line-clamp-2">
-              {deal?.title ?? 'Deal'}
-            </p>
-            <ReservationStatusBadge status={reservation.status} />
+        {/* Processing indicator */}
+        {isPending && (
+          <div className="rounded-md bg-accent-subtle border border-accent/20 px-3 py-2 flex items-center gap-2">
+            <span
+              className="inline-block w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin shrink-0"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-accent">Processing payment</p>
+              <p className="text-xs text-text-muted">This can take up to a minute.</p>
+            </div>
+          </div>
+        )}
+
+        {/* Footer — pushes to bottom, separator, actions + meta */}
+        <div className="mt-auto pt-3 border-t border-border flex items-center justify-between gap-2">
+          {/* Actions */}
+          <div className="flex items-center gap-1.5">
+            {isHeld && (
+              <>
+                <Link
+                  to={`/checkout/${reservation.id}`}
+                  className={buttonVariants({ variant: 'primary', size: 'sm' })}
+                >
+                  Pay now
+                </Link>
+                <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>
+                  Cancel
+                </Button>
+              </>
+            )}
+            {isPending && (
+              <Link
+                to={`/checkout/${reservation.id}`}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                View status
+              </Link>
+            )}
+            {(isConfirmed || isExpired) && deal?.id && (
+              <Link
+                to={`/deals/${deal.id}`}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                View deal
+              </Link>
+            )}
+            {isCancelled && deal?.id && (
+              <Link
+                to={`/deals/${deal.id}`}
+                className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+              >
+                View deal
+              </Link>
+            )}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-text-muted tabular">
-            <span>
-              {reservation.quantity} {reservation.quantity === 1 ? 'unit' : 'units'} ×{' '}
-              {formatMoney(reservation.unitPrice)}
+          {/* Ref + date meta — right side */}
+          <div className="flex flex-col items-end gap-0.5 shrink-0">
+            <span className="text-[11px] font-mono text-text-subtle">
+              {reservation.id.slice(0, 8).toUpperCase()}
             </span>
-            <span className="text-text-subtle">·</span>
-            <span className="font-medium text-text">{formatMoney(total)}</span>
+            <span className="text-[11px] text-text-subtle">
+              {new Date(reservation.createdAt).toLocaleDateString()}
+            </span>
           </div>
-
-          <p className="text-xs text-text-subtle">
-            Reserved {new Date(reservation.createdAt).toLocaleDateString()}
-          </p>
         </div>
       </div>
 
-      {/* Hold countdown */}
-      {isHeld && (
-        <HoldCountdown expiresAt={reservation.expiresAt} size="inline" className="pl-0" />
-      )}
+      {/* ── Expandable history — sits below content, uses its own border-t ── */}
+      <div className="px-4 pb-3">
+        <ReservationHistory reservation={reservation} />
+      </div>
 
-      {/* Processing indicator */}
-      {isPending && (
-        <div className="flex items-center gap-2">
-          <span
-            className="inline-block w-3.5 h-3.5 border-2 border-accent border-t-transparent rounded-full animate-spin shrink-0"
-            aria-hidden="true"
-          />
-          <span className="text-xs text-text-muted">Processing payment…</span>
-          <Badge variant="accent" dot pulse className="ml-auto">
-            Processing
-          </Badge>
-        </div>
-      )}
-
-      {/* Action buttons */}
-      {(isHeld || isPending || isExpired) && (
-        <div className="flex items-center gap-2 pt-1 border-t border-border">
-          {isHeld && (
-            <>
-              <Link
-                to={`/checkout/${reservation.id}`}
-                className={buttonVariants({ variant: 'primary', size: 'sm' })}
-              >
-                Pay now
-              </Link>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setCancelOpen(true)}
-              >
-                Cancel
-              </Button>
-            </>
-          )}
-
-          {isPending && (
-            <Link
-              to={`/checkout/${reservation.id}`}
-              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-            >
-              View payment status
-            </Link>
-          )}
-
-          {isExpired && deal?.id && (
-            <Link
-              to={`/deals/${deal.id}`}
-              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-            >
-              View deal
-            </Link>
-          )}
-        </div>
-      )}
-
-      {/* Expandable history */}
-      <ReservationHistory reservation={reservation} />
-
-      {/* Cancel dialog */}
+      {/* ── Cancel dialog ──────────────────────────────────────────────── */}
       <CancelReservationDialog
         open={cancelOpen}
         onOpenChange={setCancelOpen}

@@ -62,7 +62,7 @@ export function ReservePanel({ deal }: ReservePanelProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4 pt-4 border-t border-border">
+    <div className="flex flex-col gap-4">
       {/* Usage display */}
       {usage > 0 && (
         <p className="text-xs text-text-muted">

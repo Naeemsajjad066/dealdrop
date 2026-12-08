@@ -7,12 +7,13 @@
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/cn';
 import { useDeals } from '../hooks';
 import { StaffDealsTable } from '../components/staff/StaffDealsTable';
 import { useSession } from '@/features/auth/session';
@@ -59,7 +60,7 @@ export function StaffDealsPage() {
   if (!user) return null;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Deals"
         description="Create and manage deals through their lifecycle."
@@ -72,32 +73,42 @@ export function StaffDealsPage() {
 
       {/* Filters row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Status tabs */}
         <FilterChips
           chips={STATUS_TABS}
           value={tab}
           onChange={(v) => setTab(v as TabValue)}
         />
 
-        <div className="flex items-center gap-3">
-          {/* Search */}
-          <Input
-            type="search"
-            placeholder="Search deals…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-48 h-8 text-xs"
-          />
-
-          {/* My deals toggle */}
-          <label className="flex items-center gap-2 text-sm text-text-muted cursor-pointer select-none">
-            <input
-              type="checkbox"
-              className="rounded border border-border accent-ink"
-              checked={myDeals}
-              onChange={(e) => setMyDeals(e.target.checked)}
+        {/* Search + My deals toggle */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Search — icon prefix, natural 36px height */}
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-subtle pointer-events-none" />
+            <Input
+              type="search"
+              placeholder="Search deals"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-52 pl-8 text-sm"
             />
+          </div>
+
+          {/* My deals — toggle button, matches FilterChip style */}
+          <button
+            type="button"
+            onClick={() => setMyDeals((v) => !v)}
+            aria-pressed={myDeals}
+            className={cn(
+              'inline-flex items-center h-9 px-3 rounded-md text-sm font-medium border transition-colors select-none',
+              'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2',
+              myDeals
+                ? 'bg-ink text-ink-contrast border-ink'
+                : 'bg-surface text-text-muted border-border hover:bg-surface-subtle hover:text-text hover:border-border-strong',
+            )}
+          >
             My deals
-          </label>
+          </button>
         </div>
       </div>
 

@@ -48,7 +48,7 @@ export function RegisterPage() {
     <AuthLayout>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
         <div>
-          <h1 className="text-xl font-semibold text-text">Create account</h1>
+          <h1 className="text-2xl font-semibold text-text leading-[30px] tracking-[-0.01em]">Create account</h1>
           <p className="mt-1 text-sm text-text-muted">
             Already have an account?{' '}
             <Link to="/login" className="text-accent hover:underline">Sign in</Link>

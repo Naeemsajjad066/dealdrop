@@ -93,12 +93,16 @@ export function StaffDealsTable({ deals, user, loading }: StaffDealsTableProps) 
       key: 'actions',
       header: '',
       cell: (deal) => (
-        <DealActionsMenu
-          deal={deal}
-          user={user}
-          compact
-          onDeleted={() => {/* list auto-refreshes via cache invalidation */}}
-        />
+        // stopPropagation prevents the row click handler from firing when
+        // interacting with the actions menu
+        <div onClick={(e) => e.stopPropagation()}>
+          <DealActionsMenu
+            deal={deal}
+            user={user}
+            compact
+            onDeleted={() => {/* list auto-refreshes via cache invalidation */}}
+          />
+        </div>
       ),
       className: 'w-10',
     },

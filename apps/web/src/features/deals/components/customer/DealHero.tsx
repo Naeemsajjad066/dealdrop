@@ -19,18 +19,21 @@ export function DealHero({ src, alt, className, imgClassName }: DealHeroProps) {
   const [error, setError] = useState(false);
 
   return (
-    <div className={cn('w-full aspect-[4/3] bg-surface-subtle overflow-hidden', className)}>
+    <div className={cn('w-full aspect-[4/3] bg-surface-subtle overflow-hidden rounded-t-lg', className)}>
       {!error && src ? (
         <img
           src={src}
           alt={alt}
           loading="lazy"
-          className={cn('w-full h-full object-cover', imgClassName)}
+          className={cn(
+            'w-full h-full object-cover transition-[opacity,transform] duration-300 ease-out',
+            imgClassName,
+          )}
           onError={() => setError(true)}
         />
       ) : (
         <div className="w-full h-full flex items-center justify-center">
-          <span className="text-sm text-text-subtle">No image</span>
+          <span className="text-xs text-text-subtle">No image</span>
         </div>
       )}
     </div>

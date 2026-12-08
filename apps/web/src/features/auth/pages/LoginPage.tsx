@@ -62,6 +62,12 @@ export function LoginPage() {
             setRetryAfterTarget(new Date(Date.now() + retryAfterSec * 1000).toISOString());
           }
         }
+        // FORBIDDEN on login means the account has been deactivated — give a
+        // specific message instead of the generic "no permission" fallback.
+        if (isErrorCode(err, 'FORBIDDEN')) {
+          setFormError('Your account has been deactivated. Contact your administrator.');
+          return;
+        }
         setFormError(getErrorMessage(err));
       },
     });
@@ -76,7 +82,7 @@ export function LoginPage() {
     <AuthLayout>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
         <div>
-          <h1 className="text-xl font-semibold text-text">Sign in</h1>
+          <h1 className="text-2xl font-semibold text-text leading-[30px] tracking-[-0.01em]">Sign in</h1>
           <p className="mt-1 text-sm text-text-muted">
             Don't have an account?{' '}
             <Link to="/register" className="text-accent hover:underline">Register</Link>

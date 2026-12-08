@@ -15,8 +15,9 @@ function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        'flex h-9 w-full items-center justify-between rounded-md border bg-surface px-3 text-sm text-text',
+        'flex h-9 w-full cursor-pointer items-center justify-between rounded-md border bg-surface px-3 text-sm text-text',
         'placeholder:text-text-subtle',
+        'hover:border-border-strong transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent',
         'disabled:cursor-not-allowed disabled:opacity-50',
         '[&>span]:line-clamp-1',
@@ -36,7 +37,7 @@ function SelectTrigger({
 function SelectScrollUpButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
   return (
     <SelectPrimitive.ScrollUpButton
-      className={cn('flex cursor-default items-center justify-center py-1', className)}
+      className={cn('flex cursor-pointer items-center justify-center py-1', className)}
       {...props}
     >
       <ChevronUp className="h-4 w-4" />
@@ -47,7 +48,7 @@ function SelectScrollUpButton({ className, ...props }: React.ComponentProps<type
 function SelectScrollDownButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
   return (
     <SelectPrimitive.ScrollDownButton
-      className={cn('flex cursor-default items-center justify-center py-1', className)}
+      className={cn('flex cursor-pointer items-center justify-center py-1', className)}
       {...props}
     >
       <ChevronDown className="h-4 w-4" />
@@ -86,8 +87,8 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
   return (
     <SelectPrimitive.Item
       className={cn(
-        'relative flex w-full cursor-default select-none items-center rounded-md py-1.5 pl-8 pr-2 text-sm outline-none',
-        'focus:bg-surface-subtle focus:text-text',
+        'relative flex w-full cursor-pointer select-none items-center rounded-md py-1.5 pl-8 pr-2 text-sm outline-none transition-colors',
+        'focus:bg-surface-inset focus:text-text',
         'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}

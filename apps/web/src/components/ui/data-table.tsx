@@ -24,6 +24,13 @@ interface DataTableProps<T> {
   className?: string;
 }
 
+/** Varied skeleton widths by column index — mimics real content distribution */
+const SKELETON_WIDTHS = ['w-3/4', 'w-1/2', 'w-1/3', 'w-2/3', 'w-1/4', 'w-1/2'];
+
+function getSkeletonWidth(colIndex: number) {
+  return SKELETON_WIDTHS[colIndex % SKELETON_WIDTHS.length];
+}
+
 function DataTable<T>({
   columns,
   data,
@@ -37,7 +44,7 @@ function DataTable<T>({
   className,
 }: DataTableProps<T>) {
   return (
-    <div className={cn('w-full overflow-x-auto rounded-xl border border-border', className)}>
+    <div className={cn('w-full overflow-x-auto rounded-lg border border-border', className)}>
       <table className="w-full text-sm border-collapse">
         <thead className="sticky top-0 bg-surface-subtle z-10">
           <tr className="border-b border-border">
@@ -46,7 +53,7 @@ function DataTable<T>({
                 key={col.key}
                 scope="col"
                 className={cn(
-                  'px-4 py-3 text-left text-xs font-medium text-text-muted uppercase tracking-wide whitespace-nowrap',
+                  'px-4 py-3 text-left text-xs font-medium text-text-muted uppercase tracking-normal whitespace-nowrap',
                   col.headerClassName,
                 )}
               >
@@ -57,11 +64,11 @@ function DataTable<T>({
         </thead>
         <tbody>
           {loading ? (
-            Array.from({ length: skeletonRows }).map((_, i) => (
-              <tr key={i} className="border-b border-border last:border-0">
-                {columns.map((col) => (
+            Array.from({ length: skeletonRows }).map((_, rowIndex) => (
+              <tr key={rowIndex} className="border-b border-border last:border-0">
+                {columns.map((col, colIndex) => (
                   <td key={col.key} className="px-4 py-3">
-                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className={cn('h-3.5', getSkeletonWidth(colIndex))} />
                   </td>
                 ))}
               </tr>

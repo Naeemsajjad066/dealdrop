@@ -8,27 +8,36 @@ interface StockBarProps {
 
 function StockBar({ available, initial, className }: StockBarProps) {
   const pct = initial > 0 ? Math.max(0, Math.min(100, (available / initial) * 100)) : 0;
-  const remaining = available;
 
+  // design.md 8.5: healthy fill is --text (near-black), warning from 30–10%, danger below 10%
   const fillClass =
     pct <= 10
       ? 'bg-danger'
       : pct <= 30
         ? 'bg-warning'
-        : 'bg-text'; // design.md 8.5: healthy fill is --text (near-black), not success green
+        : 'bg-text';
 
   return (
-    <div className={cn('flex flex-col gap-1', className)}>
-      <div className="h-1 w-full rounded-full bg-surface-inset overflow-hidden" role="presentation">
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      {/* Track — radius 2px per spec, not pill */}
+      <div
+        className="h-1 w-full bg-surface-inset overflow-hidden"
+        style={{ borderRadius: '2px' }}
+        role="presentation"
+      >
         <div
-          className={cn('h-full rounded-full transition-all duration-500', fillClass)}
-          style={{ width: `${pct}%` }}
+          className={cn('h-full transition-all duration-300 ease-out', fillClass)}
+          style={{ width: `${pct}%`, borderRadius: '2px' }}
         />
       </div>
-      <p className="text-xs text-text-muted">
-        {remaining > 0 ? (
+      {/* Label — "N of M left" with tabular numerals */}
+      <p className="text-xs text-text-muted tabular">
+        {available > 0 ? (
           <>
-            <span className="font-medium text-text">{remaining}</span> left
+            <span className="font-medium text-text">{available}</span>
+            {' of '}
+            <span>{initial}</span>
+            {' left'}
           </>
         ) : (
           'Sold out'

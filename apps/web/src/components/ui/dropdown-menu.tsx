@@ -12,7 +12,7 @@ const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 function DropdownMenuSubTrigger({ className, inset, children, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & { inset?: boolean }) {
   return (
     <DropdownMenuPrimitive.SubTrigger
-      className={cn('flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none focus:bg-surface-subtle data-[state=open]:bg-surface-subtle', inset && 'pl-8', className)}
+      className={cn('flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none focus:bg-surface-inset data-[state=open]:bg-surface-inset', inset && 'pl-8', className)}
       {...props}
     >
       {children}
@@ -52,8 +52,8 @@ function DropdownMenuItem({ className, inset, ...props }: React.ComponentProps<t
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
-        'relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none transition-colors',
-        'focus:bg-surface-subtle focus:text-text',
+        'relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none transition-colors',
+        'focus:bg-surface-inset focus:text-text',
         'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         inset && 'pl-8',
         className,
@@ -66,7 +66,7 @@ function DropdownMenuItem({ className, inset, ...props }: React.ComponentProps<t
 function DropdownMenuCheckboxItem({ className, children, checked, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
   return (
     <DropdownMenuPrimitive.CheckboxItem
-      className={cn('relative flex cursor-default select-none items-center rounded-md py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-50', className)}
+      className={cn('relative flex cursor-pointer select-none items-center rounded-md py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-surface-inset data-[disabled]:pointer-events-none data-[disabled]:opacity-50', className)}
       checked={checked}
       {...props}
     >
@@ -83,7 +83,7 @@ function DropdownMenuCheckboxItem({ className, children, checked, ...props }: Re
 function DropdownMenuRadioItem({ className, children, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) {
   return (
     <DropdownMenuPrimitive.RadioItem
-      className={cn('relative flex cursor-default select-none items-center rounded-md py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-50', className)}
+      className={cn('relative flex cursor-pointer select-none items-center rounded-md py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-surface-inset data-[disabled]:pointer-events-none data-[disabled]:opacity-50', className)}
       {...props}
     >
       <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">

@@ -14,7 +14,7 @@ interface DealGridProps {
 
 export function DealGrid({ deals, loading, skeletonCount = 6 }: DealGridProps) {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       {loading
         ? Array.from({ length: skeletonCount }).map((_, i) => (
             <DealCardSkeleton key={i} />
