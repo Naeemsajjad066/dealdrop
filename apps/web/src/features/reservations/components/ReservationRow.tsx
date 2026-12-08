@@ -244,7 +244,7 @@ export function ReservationRow({
                 </Link>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setCancelOpen(true)}
                   className="min-h-[44px] sm:min-h-[34px]"
@@ -282,7 +282,7 @@ export function ReservationRow({
               <Link
                 to={`/deals/${deal!.id}`}
                 className={cn(
-                  buttonVariants({ variant: 'outline', size: 'sm' }),
+                  buttonVariants({ variant: 'secondary', size: 'sm' }),
                   'w-full sm:w-auto min-h-[44px] sm:min-h-[34px]',
                 )}
               >

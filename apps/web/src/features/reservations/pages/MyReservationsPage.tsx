@@ -329,7 +329,7 @@ export function MyReservationsPage() {
           </p>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => updateParams({ q: '' })}
             className="mt-4 min-h-[44px] sm:min-h-[34px]"
@@ -365,7 +365,7 @@ export function MyReservationsPage() {
           ) : (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => updateParams({ tab: 'all' })}
               className="mt-4 min-h-[44px] sm:min-h-[34px]"
@@ -405,7 +405,7 @@ export function MyReservationsPage() {
               </p>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
                 className="min-h-[44px] sm:min-h-[36px] px-5"

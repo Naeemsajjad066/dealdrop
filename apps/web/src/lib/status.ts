@@ -56,9 +56,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const ROLE_BADGE: Record<UserRole, BadgeVariant> = {
-  ADMIN: 'danger',
-  DEAL_MANAGER: 'accent',
-  CUSTOMER: 'neutral',
+  ADMIN: 'accent',
+  DEAL_MANAGER: 'neutral',
+  CUSTOMER: 'muted',
 };
 
 // ─── Staff action matrix ─────────────────────────────────────────────────────

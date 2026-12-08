@@ -1,5 +1,19 @@
 import { z } from 'zod';
 
+// Schema for GET /users query parameters
+export const listUsersSchema = z.object({
+  query: z.object({
+    tab: z.enum(['staff', 'customers', 'all']).optional(),
+    q: z.string().max(200).trim().optional(),
+    role: z.enum(['ADMIN', 'DEAL_MANAGER', 'CUSTOMER']).optional(),
+    status: z.enum(['active', 'inactive']).optional(),
+    sortBy: z.enum(['name', 'createdAt']).optional(),
+    sortDir: z.enum(['asc', 'desc']).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }).optional(),
+});
+
 // Schema for Admin creating a staff account
 export const createUserSchema = z.object({
   body: z.object({

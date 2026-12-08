@@ -9,7 +9,7 @@ export const createStaffSchema = z.object({
   name:     z.string().min(1, 'Name is required.').max(100, 'Max 100 characters.'),
   email:    z.string().email('Must be a valid email.'),
   password: z.string().min(8, 'Password must be at least 8 characters.').max(72, 'Max 72 characters.'),
-  role:     z.enum(['ADMIN', 'DEAL_MANAGER'], { required_error: 'Select a role.' }),
+  role:     z.enum(['ADMIN', 'DEAL_MANAGER'], { message: 'Select a role.' }),
 });
 
 export type CreateStaffValues = z.infer<typeof createStaffSchema>;

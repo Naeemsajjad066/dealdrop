@@ -105,7 +105,7 @@ export function DealListPage() {
                 </p>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
                   className="min-h-[44px] sm:min-h-[36px] px-5"

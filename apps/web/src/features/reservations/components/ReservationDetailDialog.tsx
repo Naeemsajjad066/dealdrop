@@ -115,7 +115,7 @@ export function ReservationDetailDialog({
             </div>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => void handleCopyId()}
               className="shrink-0 gap-1.5"
@@ -209,7 +209,7 @@ export function ReservationDetailDialog({
           {dealAvailable && (
             <Link
               to={`/deals/${deal!.id}`}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
               onClick={() => onOpenChange(false)}
             >
               View deal

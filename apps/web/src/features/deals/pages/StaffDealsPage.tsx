@@ -183,7 +183,7 @@ export function StaffDealsPage() {
   const emptyAction = hasSearch ? (
     <Button
       type="button"
-      variant="outline"
+      variant="secondary"
       size="sm"
       onClick={() => {
         setSearchInput('');
@@ -311,7 +311,7 @@ export function StaffDealsPage() {
             <div className="flex items-center gap-2">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={page <= 1}
                 onClick={() => updateParams({ page: page - 1 })}
@@ -325,7 +325,7 @@ export function StaffDealsPage() {
               </span>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={page >= totalPages}
                 onClick={() => updateParams({ page: page + 1 })}

@@ -45,6 +45,9 @@ export function CreateStaffDialog({ open, onOpenChange }: CreateStaffDialogProps
     setError,
   } = useForm<CreateStaffValues>({
     resolver: zodResolver(createStaffSchema),
+    defaultValues: {
+      role: 'DEAL_MANAGER',
+    },
   });
 
   const role = watch('role');
@@ -113,7 +116,7 @@ export function CreateStaffDialog({ open, onOpenChange }: CreateStaffDialogProps
             >
               Cancel
             </Button>
-            <Button type="submit" loading={isPending}>
+            <Button type="submit" loading={isPending} disabled={isPending}>
               Create account
             </Button>
           </DialogFooter>

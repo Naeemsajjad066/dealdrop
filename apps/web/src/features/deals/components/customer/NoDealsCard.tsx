@@ -61,7 +61,7 @@ export function NoDealsCard({ filter, onResetFilter }: NoDealsCardProps) {
       {isFiltered && onResetFilter && (
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={onResetFilter}
           className="mt-5"
