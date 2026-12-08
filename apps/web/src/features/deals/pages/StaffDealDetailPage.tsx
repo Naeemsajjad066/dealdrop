@@ -686,13 +686,17 @@ function InlineLedgerTab({ dealId }: { dealId: string }) {
 }
 
 function InlineAnalyticsTab({ deal }: { deal: Deal }) {
-  const defaultFrom = deal.goLiveAt ?? deal.createdAt ?? new Date(0).toISOString();
-  const defaultTo = new Date().toISOString();
+  // Stable default date range - only computed once
+  const [dateRange] = useState(() => ({
+    from: deal.goLiveAt ?? deal.createdAt ?? new Date(0).toISOString(),
+    to: new Date().toISOString(),
+  }));
+
   const [from, setFrom] = useState<string | undefined>(undefined);
   const [to, setTo] = useState<string | undefined>(undefined);
 
-  const resolvedFrom = from ?? defaultFrom;
-  const resolvedTo = to ?? defaultTo;
+  const resolvedFrom = from ?? dateRange.from;
+  const resolvedTo = to ?? dateRange.to;
 
   const { data, isLoading, isError, error, refetch } = useAnalytics(
     deal.id,
