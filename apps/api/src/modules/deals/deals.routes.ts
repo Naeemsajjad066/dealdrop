@@ -11,6 +11,7 @@ import {
   scheduleDealSchema,
   dealIdSchema,
   adjustStockSchema,
+  dealLedgerSchema,
   dealAnalyticsSchema,
 } from './deals.schemas.js';
 import {
@@ -488,6 +489,7 @@ router.post(
 router.get(
   '/:id/ledger',
   requireAuth,
+  validate(dealLedgerSchema),
   requireDealOwnership(),
   getDealLedger
 );

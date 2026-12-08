@@ -121,6 +121,19 @@ export const listDealsSchema = z.object({
 });
 
 /**
+ * Schema for GET /deals/:id/ledger?page=&limit=
+ */
+export const dealLedgerSchema = z.object({
+  params: z.object({
+    id: z.guid(),
+  }),
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }).optional(),
+});
+
+/**
  * Schema for GET /deals/:id/analytics?from=&to=
  */
 export const dealAnalyticsSchema = z.object({

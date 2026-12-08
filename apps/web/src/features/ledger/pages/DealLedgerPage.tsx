@@ -5,6 +5,7 @@
  * Layout: ReconciliationCard (top) → RefreshControls → LedgerTable
  * Access: admin or owner manager — server returns 403 for everyone else.
  */
+import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/error-state';
@@ -22,23 +23,32 @@ export function DealLedgerPage() {
 }
 
 function LedgerContent({ dealId }: { dealId: string }) {
+  const [page, setPage] = useState(1);
+  const [autoRefresh, setAutoRefresh] = useState(false);
   const refresh = useLedgerRefresh(dealId);
 
   const {
-    data:      ledgerData,
-    isLoading: ledgerLoading,
-    isError:   ledgerError,
-    error:     ledgerErr,
-    refetch:   refetchLedger,
-  } = useLedger(dealId);
+    data:          ledgerData,
+    isLoading:     ledgerLoading,
+    isFetching:    ledgerFetching,
+    isError:       ledgerError,
+    error:         ledgerErr,
+    refetch:       refetchLedger,
+    dataUpdatedAt: ledgerUpdatedAt,
+  } = useLedger(dealId, { page, limit: 25 });
 
   const {
-    data:      reconData,
-    isLoading: reconLoading,
-    isError:   reconError,
-    error:     reconErr,
-    refetch:   refetchRecon,
+    data:          reconData,
+    isLoading:     reconLoading,
+    isFetching:    reconFetching,
+    isError:       reconError,
+    error:         reconErr,
+    refetch:       refetchRecon,
+    dataUpdatedAt: reconUpdatedAt,
   } = useReconciliation(dealId);
+
+  const dealName = ledgerData?.dealTitle;
+  const lastUpdatedAt = Math.max(ledgerUpdatedAt, reconUpdatedAt);
 
   // 403 from either endpoint means access denied
   const is403 =
@@ -63,7 +73,7 @@ function LedgerContent({ dealId }: { dealId: string }) {
     <div className="flex flex-col gap-6">
       {/* Header */}
       <PageHeader
-        title="Ledger"
+        title={dealName ? `Stock ledger — ${dealName}` : 'Stock ledger'}
         description="Stock movements and reconciliation for this deal."
         action={
           <Link
@@ -90,7 +100,13 @@ function LedgerContent({ dealId }: { dealId: string }) {
       )}
 
       {/* Refresh controls */}
-      <RefreshControls onRefresh={refresh} loading={ledgerLoading || reconLoading} />
+      <RefreshControls
+        onRefresh={refresh}
+        loading={ledgerLoading || reconLoading || ledgerFetching || reconFetching}
+        autoRefresh={autoRefresh}
+        onAutoRefreshChange={setAutoRefresh}
+        lastUpdatedAt={lastUpdatedAt}
+      />
 
       {/* Ledger table */}
       {ledgerError ? (
@@ -103,6 +119,8 @@ function LedgerContent({ dealId }: { dealId: string }) {
         <LedgerTable
           entries={ledgerData?.ledger ?? []}
           loading={ledgerLoading}
+          pagination={ledgerData?.pagination}
+          onPageChange={setPage}
         />
       )}
     </div>

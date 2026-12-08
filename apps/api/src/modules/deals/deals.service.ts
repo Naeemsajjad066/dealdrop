@@ -595,21 +595,27 @@ export class DealsService {
    * Get stock ledger for a deal
    * Returns all ledger entries ordered by time
    */
-  async getLedger(dealId: string) {
+  /**
+   * Get stock ledger for a deal with server-calculated running stock
+   * (`stockBefore` / `stockAfter`) across full chronological history,
+   * stable ordering (`createdAt ASC, id ASC`), `reservationId`, and optional pagination.
+   */
+  async getLedger(dealId: string, options: { page?: number; limit?: number } = {}) {
     const deal = await prisma.deal.findUnique({
       where: { id: dealId },
-      select: { id: true },
+      select: { id: true, title: true, initialStock: true },
     });
 
     if (!deal) {
       throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
     }
 
-    return prisma.stockLedger.findMany({
+    const allEntries = await prisma.stockLedger.findMany({
       where: { dealId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
+        reservationId: true,
         type: true,
         quantity: true,
         delta: true,
@@ -619,11 +625,51 @@ export class DealsService {
         reservation: { select: { id: true, status: true } },
       },
     });
+
+    let running = deal.initialStock;
+    const withRunning = allEntries.map((entry) => {
+      const stockBefore = running;
+      const stockAfter = running + entry.delta;
+      running = stockAfter;
+      return {
+        ...entry,
+        stockBefore,
+        stockAfter,
+      };
+    });
+
+    const total = withRunning.length;
+    const isPaginated = options.page !== undefined || options.limit !== undefined;
+    const effectiveLimit = isPaginated ? (options.limit ?? 25) : total;
+    const effectivePage = isPaginated ? (options.page ?? 1) : 1;
+
+    const ledger = isPaginated
+      ? withRunning.slice(
+          (effectivePage - 1) * effectiveLimit,
+          effectivePage * effectiveLimit,
+        )
+      : withRunning;
+
+    const totalPages = isPaginated && effectiveLimit > 0
+      ? Math.max(1, Math.ceil(total / effectiveLimit))
+      : 1;
+
+    return {
+      ledger,
+      dealTitle: deal.title,
+      pagination: {
+        page: effectivePage,
+        limit: effectiveLimit,
+        total,
+        totalPages,
+      },
+    };
   }
 
   /**
-   * Reconciliation report for a deal
-   * Proves: initialStock + SUM(delta) === availableStock
+   * Reconciliation report for a deal.
+   * Independently derives expected stock, held units, sold units, and adjustments
+   * from stock_ledger and compares with stored deal.availableStock.
    */
   async getReconciliation(dealId: string) {
     const deal = await prisma.deal.findUnique({
@@ -644,14 +690,33 @@ export class DealsService {
     const ledgerTotals = await prisma.stockLedger.groupBy({
       by: ['type'],
       where: { dealId },
-      _sum: { delta: true },
+      _sum: { delta: true, quantity: true },
       _count: { id: true },
     });
 
     const totalDelta = ledgerTotals.reduce(
       (sum, entry) => sum + (entry._sum.delta ?? 0),
-      0
+      0,
     );
+
+    const qtyByType = new Map<string, number>();
+    const deltaByType = new Map<string, number>();
+    for (const entry of ledgerTotals) {
+      qtyByType.set(entry.type, entry._sum.quantity ?? 0);
+      deltaByType.set(entry.type, entry._sum.delta ?? 0);
+    }
+
+    const reservedQty = qtyByType.get('RESERVE') ?? 0;
+    const confirmedQty = qtyByType.get('CONFIRM') ?? 0;
+    const releasedQty = qtyByType.get('RELEASE') ?? 0;
+    const expiredQty = qtyByType.get('EXPIRE') ?? 0;
+
+    const heldFromLedger = Math.max(
+      0,
+      reservedQty - confirmedQty - releasedQty - expiredQty,
+    );
+    const soldFromLedger = confirmedQty;
+    const adjustmentsNet = deltaByType.get('ADMIN_ADJUSTMENT') ?? 0;
 
     const expectedStock = deal.initialStock + totalDelta;
     const balanced = expectedStock === deal.availableStock;
@@ -662,6 +727,9 @@ export class DealsService {
       status: deal.status,
       initialStock: deal.initialStock,
       availableStock: deal.availableStock,
+      heldFromLedger,
+      soldFromLedger,
+      adjustmentsNet,
       totalDelta,
       expectedStock,
       balanced,

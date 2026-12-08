@@ -129,8 +129,10 @@ export async function deleteDeal(req: Request<DealIdParams>, res: Response, next
  */
 export async function getDealLedger(req: Request<DealIdParams>, res: Response, next: NextFunction) {
   try {
-    const ledger = await dealsService.getLedger(req.params.id);
-    res.json({ ledger });
+    const page = req.query.page ? Number(req.query.page) : undefined;
+    const limit = req.query.limit ? Number(req.query.limit) : undefined;
+    const result = await dealsService.getLedger(req.params.id, { page, limit });
+    res.json(result);
   } catch (error) {
     next(error);
   }
