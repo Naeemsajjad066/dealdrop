@@ -54,7 +54,7 @@ export function StaffDealDetailPage() {
 
 function DealDetailContent({ id }: { id: string }) {
   const { user } = useSession();
-  const { data, isLoading, isError, error, refetch } = useDeal(id);
+  const { data, isLoading, isError, error, refetch } = useDeal(id, { enablePolling: true });
   const deal = data?.deal;
 
   if (isLoading) return <DetailSkeleton />;

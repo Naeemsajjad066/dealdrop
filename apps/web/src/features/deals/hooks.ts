@@ -17,12 +17,28 @@ import { reservationKeys } from '@/features/reservations/keys';
 
 /**
  * Fetch all deals (optionally filtered by status).
- * No polling — use useLiveDeals for the customer-facing list.
+ * With optional polling for staff views to see real-time stock updates.
+ * Use useLiveDeals for the customer-facing list with guaranteed polling.
  */
-export function useDeals(filters: DealListFilters = {}) {
+export function useDeals(filters: DealListFilters = {}, options?: { enablePolling?: boolean }) {
+  const isVisible = usePageVisibility();
+  const enablePolling = options?.enablePolling ?? false;
+
   return useQuery({
     queryKey: dealKeys.list(filters),
     queryFn: () => listDeals(filters),
+    refetchOnWindowFocus: enablePolling,
+    refetchIntervalInBackground: false,
+    refetchInterval: enablePolling
+      ? (query) => {
+          if (!isVisible) return false;
+          const deals = query.state.data?.deals ?? [];
+          const hasActive = deals.some(
+            (d) => d.status === 'LIVE' || d.status === 'SOLD_OUT',
+          );
+          return hasActive ? POLL_FAST_MS : POLL_SLOW_MS;
+        }
+      : false,
   });
 }
 
@@ -56,12 +72,26 @@ export function useLiveDeals(filters: DealListFilters = {}) {
 
 /**
  * Fetch a single deal. Validates the UUID before calling the API.
+ * With optional polling for staff views to see real-time stock updates.
  */
-export function useDeal(id: string) {
+export function useDeal(id: string, options?: { enablePolling?: boolean }) {
+  const isVisible = usePageVisibility();
+  const enablePolling = options?.enablePolling ?? false;
+
   return useQuery({
     queryKey: dealKeys.detail(id),
     queryFn: () => getDeal(id),
     enabled: isUuid(id),
+    refetchOnWindowFocus: enablePolling,
+    refetchIntervalInBackground: false,
+    refetchInterval: enablePolling
+      ? (query) => {
+          if (!isVisible) return false;
+          const status = query.state.data?.deal?.status;
+          if (status === 'LIVE' || status === 'SOLD_OUT') return POLL_FAST_MS;
+          return POLL_SLOW_MS;
+        }
+      : false,
   });
 }
 

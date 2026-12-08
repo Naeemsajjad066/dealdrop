@@ -25,7 +25,7 @@ export { STATUS_ORDER };
 export const POLL_FAST_MS = 3_000;
 
 /** Polling interval when no deal is LIVE or SOLD_OUT (ms). */
-export const POLL_SLOW_MS = 15_000;
+export const POLL_SLOW_MS = 5_000;
 
 /** Polling interval while a scheduled countdown is at zero (ms). */
 export const POLL_GO_LIVE_MS = 2_000;

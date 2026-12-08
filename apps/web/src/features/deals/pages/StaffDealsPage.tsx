@@ -149,7 +149,7 @@ export function StaffDealsPage() {
     sortDir,
     page,
     limit: PAGE_SIZE,
-  });
+  }, { enablePolling: true });
 
   if (!user) return null;
 
