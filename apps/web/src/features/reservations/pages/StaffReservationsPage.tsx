@@ -25,6 +25,7 @@ import { useCountdown } from '@/hooks/useCountdown';
 import { useSession } from '@/features/auth/session';
 import { useDeals } from '@/features/deals/hooks';
 import { getShortDealId } from '@/features/deals/staffUtils';
+import { DateRangePicker } from '@/features/analytics/components/DateRangePicker';
 import { useLiveStaffReservations } from '../hooks';
 import { StaffReservationDrawer } from '../components/StaffReservationDrawer';
 import { formatReservationDateTime, getReferenceCode } from '../utils';
@@ -63,16 +64,24 @@ function isValidSortDir(v: string | null): v is ReservationSortDir {
   return v === 'asc' || v === 'desc';
 }
 
-function localDateStartIso(dateStr: string): string | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return undefined;
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, m - 1, d, 0, 0, 0, 0).toISOString();
+function parseFilterFromIso(val: string): string | undefined {
+  if (!val) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    const [y, m, d] = val.split('-').map(Number);
+    return new Date(y, m - 1, d, 0, 0, 0, 0).toISOString();
+  }
+  const parsed = new Date(val);
+  return isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
 }
 
-function localDateEndIso(dateStr: string): string | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return undefined;
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+function parseFilterToIso(val: string): string | undefined {
+  if (!val) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    const [y, m, d] = val.split('-').map(Number);
+    return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+  }
+  const parsed = new Date(val);
+  return isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
 }
 
 // ─── Cell subcomponents ───────────────────────────────────────────────────────
@@ -185,6 +194,7 @@ export function StaffReservationsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dealPickerQuery, setDealPickerQuery] = useState('');
+  const [mountNowIso] = useState(() => new Date().toISOString());
 
   const rawTab = searchParams.get('tab');
   const tab: TabValue = isValidTab(rawTab) ? rawTab : 'all';
@@ -297,6 +307,7 @@ export function StaffReservationsPage() {
         const next = new URLSearchParams(prev);
         next.delete('q');
         next.delete('dealId');
+        next.set('scope', 'all');
         next.delete('from');
         next.delete('to');
         next.set('page', '1');
@@ -337,13 +348,27 @@ export function StaffReservationsPage() {
     ? dealOptions.find((d) => d.id === dealIdFilter)
     : undefined;
 
+  const dealDefaultFrom = selectedDeal
+    ? selectedDeal.goLiveAt && new Date(selectedDeal.goLiveAt) <= new Date(mountNowIso)
+      ? selectedDeal.goLiveAt
+      : selectedDeal.createdAt
+    : undefined;
+  const dealDefaultTo = selectedDeal
+    ? selectedDeal.endAt && new Date(selectedDeal.endAt) <= new Date(mountNowIso)
+      ? selectedDeal.endAt
+      : mountNowIso
+    : undefined;
+
+  const resolvedFrom = parseFilterFromIso(fromDate) ?? dealDefaultFrom;
+  const resolvedTo = parseFilterToIso(toDate) ?? dealDefaultTo;
+
   const { data, isLoading, isError, error, refetch } = useLiveStaffReservations(
     {
       status: tab !== 'all' ? tab : undefined,
       dealId: dealIdFilter || undefined,
       q: urlQuery || undefined,
-      from: fromDate ? localDateStartIso(fromDate) : undefined,
-      to: toDate ? localDateEndIso(toDate) : undefined,
+      from: resolvedFrom,
+      to: resolvedTo,
       sortBy,
       sortDir,
       page,
@@ -618,93 +643,76 @@ export function StaffReservationsPage() {
       />
 
       {/* Search, deal filter, date range & clear */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[210px] sm:max-w-xs">
-          <Search
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-subtle pointer-events-none"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search ref, name, or email..."
-            aria-label="Search reservations by reference, customer name, or email"
-            className="pl-8 pr-8 text-sm"
-          />
-          {searchInput && (
-            <button
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[210px] sm:max-w-xs">
+            <Search
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-subtle pointer-events-none"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search ref, name, or email..."
+              aria-label="Search reservations by reference, customer name, or email"
+              className="pl-8 pr-8 text-sm"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('');
+                  updateParams({ q: '', page: 1 });
+                }}
+                aria-label="Clear search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-text-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <select
+            value={dealIdFilter || 'all'}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === 'all') {
+                updateParams({ scope: 'all', page: 1 });
+              } else {
+                updateParams({ dealId: val, page: 1 });
+              }
+            }}
+            aria-label="Filter by deal"
+            className="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text max-w-[200px] focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <option value="all">All deals</option>
+            {dealOptions.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title}
+              </option>
+            ))}
+          </select>
+
+          {hasActiveFilters && (
+            <Button
               type="button"
-              onClick={() => {
-                setSearchInput('');
-                updateParams({ q: '', page: 1 });
-              }}
-              aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-text-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              variant="ghost"
+              size="sm"
+              onClick={clearFilters}
+              className="text-text-muted hover:text-text"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              Clear filters
+            </Button>
           )}
         </div>
 
-        <select
-          value={dealIdFilter || 'all'}
-          onChange={(e) => {
-            const val = e.target.value;
-            if (val === 'all') {
-              updateParams({ scope: 'all', page: 1 });
-            } else {
-              updateParams({ dealId: val, page: 1 });
-            }
-          }}
-          aria-label="Filter by deal"
-          className="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text max-w-[200px] focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <option value="all">All deals</option>
-          {dealOptions.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.title}
-            </option>
-          ))}
-        </select>
-
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="res-from-date" className="text-xs text-text-muted">
-            From
-          </label>
-          <input
-            id="res-from-date"
-            type="date"
-            value={fromDate}
-            onChange={(e) => updateParams({ from: e.target.value, page: 1 })}
-            className="h-9 rounded-md border border-border bg-surface px-2.5 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="res-to-date" className="text-xs text-text-muted">
-            To
-          </label>
-          <input
-            id="res-to-date"
-            type="date"
-            value={toDate}
-            onChange={(e) => updateParams({ to: e.target.value, page: 1 })}
-            className="h-9 rounded-md border border-border bg-surface px-2.5 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent"
-          />
-        </div>
-
-        {hasActiveFilters && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={clearFilters}
-            className="text-text-muted hover:text-text"
-          >
-            Clear filters
-          </Button>
-        )}
+        <DateRangePicker
+          from={resolvedFrom ?? ''}
+          to={resolvedTo ?? ''}
+          allowEmpty={!selectedDeal}
+          onApply={(f, t) => updateParams({ from: f, to: t, page: 1 })}
+        />
       </div>
 
       {/* Error */}

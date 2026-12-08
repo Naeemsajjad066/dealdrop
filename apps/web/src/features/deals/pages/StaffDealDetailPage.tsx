@@ -193,7 +193,7 @@ function DealDetailView({
                 Edit
               </Link>
             )}
-            <DealActionsMenu deal={deal} user={user} compact={false} />
+            <DealActionsMenu deal={deal} user={user} compact={false} hideView={true} />
           </div>
         )}
       </div>
@@ -686,11 +686,17 @@ function InlineLedgerTab({ dealId }: { dealId: string }) {
 }
 
 function InlineAnalyticsTab({ deal }: { deal: Deal }) {
-  // Stable default date range - only computed once
-  const [dateRange] = useState(() => ({
-    from: deal.goLiveAt ?? deal.createdAt ?? new Date(0).toISOString(),
-    to: new Date().toISOString(),
-  }));
+  // Stable default date range - show all-time data
+  // From: deal creation time
+  // To: deal end time (if ended) or current time (if still active)
+  const [dateRange] = useState(() => {
+    const from = deal.createdAt;
+    const to = deal.status === 'ENDED' && deal.endAt 
+      ? deal.endAt 
+      : new Date().toISOString();
+    
+    return { from, to };
+  });
 
   const [from, setFrom] = useState<string | undefined>(undefined);
   const [to, setTo] = useState<string | undefined>(undefined);

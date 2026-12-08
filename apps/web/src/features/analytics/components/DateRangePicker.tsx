@@ -8,17 +8,19 @@
  *
  * frontend-requirements.md 7.15
  */
-import { useState, useEffect } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 
 interface DateRangePickerProps {
-  /** Current applied ISO UTC "from" value. */
-  from: string;
-  /** Current applied ISO UTC "to" value. */
-  to: string;
+  /** Current applied ISO UTC "from" value (optional when allowEmpty is true). */
+  from?: string;
+  /** Current applied ISO UTC "to" value (optional when allowEmpty is true). */
+  to?: string;
   /** Called only when Apply is clicked or a preset is selected. */
   onApply: (from: string, to: string) => void;
+  /** Allow empty bounds (e.g. list filters where "All time" clears the range). */
+  allowEmpty?: boolean;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -38,8 +40,11 @@ function toISO(localValue: string): string {
 }
 
 /** ISO UTC string → datetime-local string. */
-function fromISO(iso: string): string {
-  return toLocalInput(new Date(iso));
+function fromISO(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return toLocalInput(d);
 }
 
 // ─── Presets ──────────────────────────────────────────────────────────────────
@@ -65,20 +70,36 @@ const PRESETS = [
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function DateRangePicker({ from, to, onApply }: DateRangePickerProps) {
+export function DateRangePicker({ from = '', to = '', onApply, allowEmpty = false }: DateRangePickerProps) {
+  const fromId = useId();
+  const toId = useId();
   // Draft state — only committed on Apply
   const [draftFrom, setDraftFrom] = useState(fromISO(from));
   const [draftTo,   setDraftTo]   = useState(fromISO(to));
   const [error, setError]         = useState<string | null>(null);
 
-  // Keep draft in sync when parent resets the range (e.g. deal loads)
-  useEffect(() => { setDraftFrom(fromISO(from)); }, [from]);
-  useEffect(() => { setDraftTo(fromISO(to)); },     [to]);
+  // Keep draft in sync when parent resets the range (e.g. deal loads or filters cleared)
+  useEffect(() => { setDraftFrom(fromISO(from)); setError(null); }, [from]);
+  useEffect(() => { setDraftTo(fromISO(to)); setError(null); },     [to]);
 
   function validate(f: string, t: string): string | null {
+    const now = new Date();
+
+    if (allowEmpty) {
+      if (!f && !t) return null;
+      const fromDate = f ? new Date(f) : null;
+      const toDate   = t ? new Date(t) : null;
+
+      if (fromDate && isNaN(fromDate.getTime())) return 'From date is invalid.';
+      if (toDate && isNaN(toDate.getTime()))     return 'To date is invalid.';
+      if (fromDate && fromDate > now)            return 'From date cannot be in the future.';
+      if (toDate && toDate > now)                return 'To date cannot be in the future.';
+      if (fromDate && toDate && fromDate >= toDate) return 'From date must be before To date.';
+      return null;
+    }
+
     const fromDate = new Date(f);
     const toDate   = new Date(t);
-    const now      = new Date();
 
     if (isNaN(fromDate.getTime())) return 'From date is invalid.';
     if (isNaN(toDate.getTime()))   return 'To date is invalid.';
@@ -91,10 +112,21 @@ export function DateRangePicker({ from, to, onApply }: DateRangePickerProps) {
     const err = validate(draftFrom, draftTo);
     if (err) { setError(err); return; }
     setError(null);
-    onApply(toISO(draftFrom), toISO(draftTo));
+    if (allowEmpty) {
+      onApply(draftFrom ? toISO(draftFrom) : '', draftTo ? toISO(draftTo) : '');
+    } else {
+      onApply(toISO(draftFrom), toISO(draftTo));
+    }
   }
 
   function handlePreset(preset: typeof PRESETS[number]) {
+    if (allowEmpty && preset.label === 'All time') {
+      setDraftFrom('');
+      setDraftTo('');
+      setError(null);
+      onApply('', '');
+      return;
+    }
     const r = preset.getRange();
     const f = fromISO(r.from.toISOString());
     const t = fromISO(r.to.toISOString());
@@ -113,8 +145,9 @@ export function DateRangePicker({ from, to, onApply }: DateRangePickerProps) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4 flex-wrap">
         {/* From */}
         <div className="flex flex-col gap-1">
-          <label className="text-xs font-medium text-text-muted">From</label>
+          <label htmlFor={fromId} className="text-xs font-medium text-text-muted">From</label>
           <input
+            id={fromId}
             type="datetime-local"
             value={draftFrom}
             max={nowLocal}
@@ -129,8 +162,9 @@ export function DateRangePicker({ from, to, onApply }: DateRangePickerProps) {
 
         {/* To */}
         <div className="flex flex-col gap-1">
-          <label className="text-xs font-medium text-text-muted">To</label>
+          <label htmlFor={toId} className="text-xs font-medium text-text-muted">To</label>
           <input
+            id={toId}
             type="datetime-local"
             value={draftTo}
             max={nowLocal}

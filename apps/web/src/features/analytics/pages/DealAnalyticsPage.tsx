@@ -28,8 +28,15 @@ function AnalyticsContent({ dealId }: { dealId: string }) {
   const { data: dealData } = useDeal(dealId);
   const deal = dealData?.deal;
 
-  const defaultFrom = deal?.goLiveAt ?? deal?.createdAt ?? new Date(0).toISOString();
-  const defaultTo   = new Date().toISOString();
+  const [mountNowIso] = useState(() => new Date().toISOString());
+  const defaultFrom =
+    deal?.goLiveAt && new Date(deal.goLiveAt) <= new Date(mountNowIso)
+      ? deal.goLiveAt
+      : deal?.createdAt ?? new Date(0).toISOString();
+  const defaultTo =
+    deal?.endAt && new Date(deal.endAt) <= new Date(mountNowIso)
+      ? deal.endAt
+      : mountNowIso;
 
   const [from, setFrom] = useState<string | undefined>(undefined);
   const [to,   setTo]   = useState<string | undefined>(undefined);
