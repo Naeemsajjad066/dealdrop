@@ -106,6 +106,21 @@ export type ScheduleDealInput = z.infer<typeof scheduleDealSchema>['body'];
 export type AdjustStockInput = z.infer<typeof adjustStockSchema>['body'];
 
 /**
+ * Schema for GET /deals query parameters
+ */
+export const listDealsSchema = z.object({
+  query: z.object({
+    status: z.enum(['DRAFT', 'SCHEDULED', 'LIVE', 'SOLD_OUT', 'ENDED']).optional(),
+    q: z.string().max(200).trim().optional(),
+    owner: z.enum(['all', 'mine']).optional(),
+    sortBy: z.enum(['schedule', 'price', 'stock', 'createdAt']).optional(),
+    sortDir: z.enum(['asc', 'desc']).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }),
+});
+
+/**
  * Schema for GET /deals/:id/analytics?from=&to=
  */
 export const dealAnalyticsSchema = z.object({

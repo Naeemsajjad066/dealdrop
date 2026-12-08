@@ -5,6 +5,7 @@ import { checkOrigin } from '../../middleware/origin.js';
 import { requireAdmin } from '../../policies/user.policy.js';
 import { requireDealManager, requireDealOwnership } from '../../policies/deal.policy.js';
 import {
+  listDealsSchema,
   createDealSchema,
   updateDealSchema,
   scheduleDealSchema,
@@ -62,7 +63,7 @@ const router = Router();
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  */
-router.get('/', requireAuth, listDeals);
+router.get('/', requireAuth, validate(listDealsSchema), listDeals);
 
 /**
  * @swagger

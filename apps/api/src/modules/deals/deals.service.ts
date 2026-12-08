@@ -40,26 +40,146 @@ const dealStatusSelect = {
 
 export class DealsService {
   /**
-   * List all deals
-   * @param status - Optional filter by status
+   * List deals with optional filtering, search, sorting, pagination, counts,
+   * and per-deal reservation stock breakdown.
    */
-  async listDeals(status?: DealStatus, isStaff = false) {
+  async listDeals(options: {
+    status?: DealStatus;
+    q?: string;
+    owner?: 'all' | 'mine';
+    sortBy?: 'schedule' | 'price' | 'stock' | 'createdAt';
+    sortDir?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+    userId?: string;
+    isStaff?: boolean;
+  } = {}) {
+    const {
+      status,
+      q,
+      owner = 'all',
+      sortBy = 'createdAt',
+      sortDir = 'desc',
+      page,
+      limit,
+      userId,
+      isStaff = false,
+    } = options;
+
+    const emptyCounts: Record<'all' | DealStatus, number> = {
+      all: 0,
+      DRAFT: 0,
+      SCHEDULED: 0,
+      LIVE: 0,
+      SOLD_OUT: 0,
+      ENDED: 0,
+    };
+
     // Customers can never see DRAFT deals — block explicit ?status=DRAFT too
     if (!isStaff && status === 'DRAFT') {
-      return [];
+      return {
+        deals: [],
+        pagination: { page: page ?? 1, limit: limit ?? 0, total: 0, totalPages: 1 },
+        counts: emptyCounts,
+      };
     }
 
-    const where: { status?: DealStatus | { not: DealStatus } } = status
-      ? { status }
-      : isStaff
-        ? {}
-        : { status: { not: 'DRAFT' } };
+    const baseWhere: Record<string, unknown> = {};
+    if (!isStaff) {
+      baseWhere.status = { not: 'DRAFT' };
+    }
+    if (owner === 'mine' && userId) {
+      baseWhere.ownerId = userId;
+    }
+    if (q && q.trim()) {
+      baseWhere.title = { contains: q.trim(), mode: 'insensitive' };
+    }
 
-    return prisma.deal.findMany({
+    const groupedCounts = await prisma.deal.groupBy({
+      by: ['status'],
+      where: baseWhere,
+      _count: { _all: true },
+    });
+
+    const counts = { ...emptyCounts };
+    for (const row of groupedCounts) {
+      counts[row.status] = row._count._all;
+      counts.all += row._count._all;
+    }
+
+    const where: Record<string, unknown> = status
+      ? { ...baseWhere, status }
+      : baseWhere;
+
+    const orderBy =
+      sortBy === 'price'
+        ? [{ dealPrice: sortDir }, { createdAt: 'desc' as const }]
+        : sortBy === 'stock'
+          ? [{ availableStock: sortDir }, { createdAt: 'desc' as const }]
+          : sortBy === 'schedule'
+            ? [{ goLiveAt: sortDir }, { createdAt: 'desc' as const }]
+            : [{ createdAt: sortDir }];
+
+    const isPaginated = page !== undefined || limit !== undefined;
+    const effectiveLimit = isPaginated ? (limit ?? 20) : undefined;
+    const effectivePage = isPaginated ? (page ?? 1) : 1;
+    const skip = isPaginated && effectiveLimit ? (effectivePage - 1) * effectiveLimit : undefined;
+
+    const rows = await prisma.deal.findMany({
       where,
       select: dealSelect,
-      orderBy: { createdAt: 'desc' },
+      orderBy,
+      ...(skip !== undefined ? { skip } : {}),
+      ...(effectiveLimit !== undefined ? { take: effectiveLimit } : {}),
     });
+
+    const dealIds = rows.map((d) => d.id);
+    const stockStats = new Map<string, { confirmedUnits: number; heldUnits: number }>();
+
+    if (dealIds.length > 0) {
+      const agg = await prisma.reservation.groupBy({
+        by: ['dealId', 'status'],
+        where: {
+          dealId: { in: dealIds },
+          status: { in: ['CONFIRMED', 'HELD', 'PAYMENT_PENDING'] },
+        },
+        _sum: { quantity: true },
+      });
+
+      for (const entry of agg) {
+        const current = stockStats.get(entry.dealId) ?? { confirmedUnits: 0, heldUnits: 0 };
+        const qty = entry._sum.quantity ?? 0;
+        if (entry.status === 'CONFIRMED') {
+          current.confirmedUnits += qty;
+        } else {
+          current.heldUnits += qty;
+        }
+        stockStats.set(entry.dealId, current);
+      }
+    }
+
+    const deals = rows.map((d) => {
+      const stats = stockStats.get(d.id) ?? { confirmedUnits: 0, heldUnits: 0 };
+      return {
+        ...d,
+        confirmedUnits: stats.confirmedUnits,
+        heldUnits: stats.heldUnits,
+      };
+    });
+
+    const total = status ? counts[status] : counts.all;
+    const totalPages = effectiveLimit ? Math.max(1, Math.ceil(total / effectiveLimit)) : 1;
+
+    return {
+      deals,
+      pagination: {
+        page: effectivePage,
+        limit: effectiveLimit ?? total,
+        total,
+        totalPages,
+      },
+      counts,
+    };
   }
 
   /**

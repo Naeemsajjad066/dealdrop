@@ -21,9 +21,9 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/staff/deals',        label: 'Deals',        icon: LayoutList },
+  { to: '/staff/deals', label: 'Deals', icon: LayoutList },
   { to: '/staff/reservations', label: 'Reservations', icon: BookOpen },
-  { to: '/staff/users',        label: 'Users',        icon: Users, adminOnly: true },
+  { to: '/staff/users', label: 'Users', icon: Users, adminOnly: true },
 ];
 
 export function StaffLayout({ children }: StaffLayoutProps) {
@@ -86,13 +86,6 @@ export function StaffLayout({ children }: StaffLayoutProps) {
 
           {/* Right-side actions */}
           <div className="flex items-center gap-2 ml-auto">
-            {user && (
-              <span className="hidden sm:block text-sm text-text-muted leading-tight">
-                {user.name}
-                <span className="mx-1.5 text-border-strong">·</span>
-                <span className="text-text-subtle">{ROLE_LABELS[user.role]}</span>
-              </span>
-            )}
             <ThemeToggle />
             <Button
               variant="ghost"

@@ -2,17 +2,53 @@ import { http } from '@/api/http';
 import type { components } from '@/api/schema';
 import type { DealListFilters } from './keys';
 
-export type Deal = components['schemas']['Deal'];
+export type Deal = components['schemas']['Deal'] & {
+  confirmedUnits?: number;
+  heldUnits?: number;
+};
+
+export interface DealPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export type DealStatusCounts = Record<'all' | Deal['status'], number>;
+
+export interface ListDealsResponse {
+  deals: Deal[];
+  pagination?: DealPagination;
+  counts?: DealStatusCounts;
+}
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
-export function listDeals(filters: DealListFilters = {}): Promise<{ deals: Deal[] }> {
+export function listDeals(filters: DealListFilters = {}): Promise<ListDealsResponse> {
   const params = new URLSearchParams();
   if (filters.status && filters.status !== 'all') {
     params.set('status', filters.status);
   }
+  if (filters.q && filters.q.trim()) {
+    params.set('q', filters.q.trim());
+  }
+  if (filters.owner && filters.owner !== 'all') {
+    params.set('owner', filters.owner);
+  }
+  if (filters.sortBy) {
+    params.set('sortBy', filters.sortBy);
+  }
+  if (filters.sortDir) {
+    params.set('sortDir', filters.sortDir);
+  }
+  if (filters.page !== undefined) {
+    params.set('page', String(filters.page));
+  }
+  if (filters.limit !== undefined) {
+    params.set('limit', String(filters.limit));
+  }
   const qs = params.toString();
-  return http.get<{ deals: Deal[] }>(`/deals${qs ? `?${qs}` : ''}`);
+  return http.get<ListDealsResponse>(`/deals${qs ? `?${qs}` : ''}`);
 }
 
 export function getDeal(id: string): Promise<{ deal: Deal }> {

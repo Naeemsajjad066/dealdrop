@@ -6,15 +6,24 @@ type DealIdParams = { id: string };
 
 /**
  * GET /deals
- * List all deals. Optional ?status= filter.
- * Public for customers (LIVE only), full list for staff.
+ * List deals with optional status, search (q), owner, sort, and pagination.
+ * Public for customers (non-DRAFT), full list for staff.
  */
 export async function listDeals(req: Request, res: Response, next: NextFunction) {
   try {
-    const status = req.query.status as DealStatus | undefined;
     const isStaff = req.user!.role === 'ADMIN' || req.user!.role === 'DEAL_MANAGER';
-    const deals = await dealsService.listDeals(status, isStaff);
-    res.json({ deals });
+    const result = await dealsService.listDeals({
+      status: req.query.status as DealStatus | undefined,
+      q: typeof req.query.q === 'string' ? req.query.q : undefined,
+      owner: req.query.owner === 'mine' ? 'mine' : 'all',
+      sortBy: req.query.sortBy as 'schedule' | 'price' | 'stock' | 'createdAt' | undefined,
+      sortDir: req.query.sortDir as 'asc' | 'desc' | undefined,
+      page: req.query.page ? Number(req.query.page) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+      userId: req.user!.id,
+      isStaff,
+    });
+    res.json(result);
   } catch (error) {
     next(error);
   }

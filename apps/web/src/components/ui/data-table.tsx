@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Skeleton } from './skeleton';
 import { EmptyState } from './empty-state';
@@ -9,6 +10,8 @@ export interface Column<T> {
   cell: (row: T) => ReactNode;
   className?: string;
   headerClassName?: string;
+  /** Optional sort key; when set alongside onSortChange on DataTable, header becomes sortable. */
+  sortKey?: string;
 }
 
 interface DataTableProps<T> {
@@ -21,6 +24,9 @@ interface DataTableProps<T> {
   emptyDescription?: string;
   emptyAction?: ReactNode;
   onRowClick?: (row: T) => void;
+  sortBy?: string;
+  sortDir?: 'asc' | 'desc';
+  onSortChange?: (sortKey: string) => void;
   className?: string;
 }
 
@@ -41,25 +47,62 @@ function DataTable<T>({
   emptyDescription,
   emptyAction,
   onRowClick,
+  sortBy,
+  sortDir,
+  onSortChange,
   className,
 }: DataTableProps<T>) {
   return (
-    <div className={cn('w-full overflow-x-auto rounded-lg border border-border', className)}>
+    <div className={cn('w-full overflow-x-auto rounded-lg border border-border bg-surface', className)}>
       <table className="w-full text-sm border-collapse">
         <thead className="sticky top-0 bg-surface-subtle z-10">
           <tr className="border-b border-border">
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                scope="col"
-                className={cn(
-                  'px-4 py-3 text-left text-xs font-medium text-text-muted uppercase tracking-normal whitespace-nowrap',
-                  col.headerClassName,
-                )}
-              >
-                {col.header}
-              </th>
-            ))}
+            {columns.map((col) => {
+              const isSortable = Boolean(col.sortKey && onSortChange);
+              const isSorted = isSortable && sortBy === col.sortKey;
+              const ariaSort = isSorted
+                ? sortDir === 'asc'
+                  ? 'ascending'
+                  : 'descending'
+                : undefined;
+
+              return (
+                <th
+                  key={col.key}
+                  scope="col"
+                  aria-sort={ariaSort}
+                  className={cn(
+                    'px-4 py-3 text-left text-xs font-medium text-text-muted uppercase tracking-normal whitespace-nowrap',
+                    col.headerClassName,
+                  )}
+                >
+                  {isSortable ? (
+                    <button
+                      type="button"
+                      onClick={() => onSortChange!(col.sortKey!)}
+                      className={cn(
+                        'inline-flex items-center gap-1 uppercase font-medium transition-colors cursor-pointer',
+                        'hover:text-text focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 rounded',
+                        isSorted ? 'text-text' : 'text-text-muted',
+                      )}
+                    >
+                      <span>{col.header}</span>
+                      {isSorted ? (
+                        sortDir === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-45 shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+                  ) : (
+                    col.header
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
