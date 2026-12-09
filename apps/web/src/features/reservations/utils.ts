@@ -1,26 +1,10 @@
+import { formatDateTime, formatMonthYear } from '@/utils/date';
 import type { Reservation } from './api';
 
 /**
  * Format an ISO timestamp as "7 Dec 2026, 3:42 PM" in the user's local timezone.
  */
-export function formatReservationDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-
-  const datePart = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
-
-  const timePart = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(date);
-
-  return `${datePart}, ${timePart}`;
-}
+export const formatReservationDateTime = formatDateTime;
 
 /**
  * Month group key in local time, e.g. "2026-12".
@@ -37,12 +21,7 @@ export function getMonthKey(iso: string): string {
  * Month heading in local time, e.g. "December 2026".
  */
 export function formatMonthHeading(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'Other';
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'long',
-    year: 'numeric',
-  }).format(date);
+  return formatMonthYear(iso, 'Other');
 }
 
 /**

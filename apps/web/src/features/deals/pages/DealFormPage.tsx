@@ -1,56 +1,57 @@
 /**
  * Staff: Deal Form — /staff/deals/new and /staff/deals/:id/edit
- * requirements.md 7.8 · modules.md 9.3 step 5
- *
- * Create mode:  POST /deals → redirect to the new deal's detail page.
- * Edit mode:    PATCH /deals/:id (DRAFT only) → back to detail page.
- * Read-only:    if the deal is not DRAFT or the user lacks ownership, shows an
- *               explanation instead of the form.
  */
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ResourceStateView } from '@/components/common/ResourceStateView';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { buttonVariants } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ErrorState } from '@/components/ui/error-state';
-import { buttonVariants } from '@/components/ui/button';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { DealForm } from '../components/staff/DealForm';
-import { useDeal, useCreateDealMutation, useUpdateDealMutation } from '../hooks';
+import { ROUTES, routeTo } from '@/constants/routes.constants';
 import { useSession } from '@/features/auth/session';
-import { isUuid } from '@/lib/uuid';
 import { getDealActions } from '@/lib/status';
+import { isUuid } from '@/lib/uuid';
+import { DealForm } from '../components/staff/DealForm';
+import { useCreateDealMutation, useDeal, useUpdateDealMutation } from '../hooks';
 import type { DealFormValues } from '../schemas';
+
+function toDealPayload(values: DealFormValues) {
+  return {
+    title: values.title,
+    description: values.description,
+    imageUrl: values.imageUrl,
+    originalPrice: values.originalPrice,
+    dealPrice: values.dealPrice,
+    initialStock: values.initialStock,
+    perCustomerLimit: values.perCustomerLimit,
+    holdSeconds: values.holdMinutes * 60,
+  };
+}
 
 export function DealFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
 
   if (isEdit && !isUuid(id!)) {
-    return <NotFoundInline />;
+    return (
+      <ResourceStateView
+        title="Deal not found"
+        description="The requested deal could not be found."
+        actionLabel="Back to deals"
+        actionTo={ROUTES.STAFF_DEALS}
+      />
+    );
   }
 
   return isEdit ? <EditForm id={id!} /> : <CreateForm />;
 }
 
-// ─── Create ───────────────────────────────────────────────────────────────────
-
 function CreateForm() {
   const navigate = useNavigate();
   const { mutate: create, isPending } = useCreateDealMutation({
-    onSuccess: (newId) => navigate(`/staff/deals/${newId}`),
+    onSuccess: (newId) => navigate(routeTo.staffDealDetail(newId)),
   });
-
-  function handleSubmit(values: DealFormValues) {
-    create({
-      title:            values.title,
-      description:      values.description,
-      imageUrl:         values.imageUrl,
-      originalPrice:    values.originalPrice,
-      dealPrice:        values.dealPrice,
-      initialStock:     values.initialStock,
-      perCustomerLimit: values.perCustomerLimit,
-      holdSeconds:      values.holdMinutes * 60,
-    });
-  }
 
   return (
     <div className="max-w-[1120px] mx-auto w-full flex flex-col gap-4">
@@ -59,33 +60,39 @@ function CreateForm() {
         description="Fill in the details to create a draft deal."
       />
       <DealForm
-        onSubmit={handleSubmit}
+        onSubmit={(values) => create(toDealPayload(values))}
         loading={isPending}
         submitLabel="Create deal"
         layout="two-column"
-        cancelHref="/staff/deals"
+        cancelHref={ROUTES.STAFF_DEALS}
       />
     </div>
   );
 }
 
-// ─── Edit ─────────────────────────────────────────────────────────────────────
-
 function EditForm({ id }: { id: string }) {
-  const navigate   = useNavigate();
-  const { user }   = useSession();
+  const navigate = useNavigate();
+  const { user } = useSession();
   const { data, isLoading, isError, error, refetch } = useDeal(id);
-  const deal       = data?.deal;
+  const deal = data?.deal;
 
   const { mutate: update, isPending } = useUpdateDealMutation(id, {
-    onSuccess: () => navigate(`/staff/deals/${id}`),
+    onSuccess: () => navigate(routeTo.staffDealDetail(id)),
   });
 
   if (isLoading) return <FormSkeleton />;
-  if (isError)   return <ErrorState error={error} onRetry={() => void refetch()} className="py-16" />;
-  if (!deal)     return <NotFoundInline />;
+  if (isError) return <ErrorState error={error} onRetry={() => void refetch()} className="py-16" />;
+  if (!deal) {
+    return (
+      <ResourceStateView
+        title="Deal not found"
+        description="The requested deal could not be found."
+        actionLabel="Back to deals"
+        actionTo={ROUTES.STAFF_DEALS}
+      />
+    );
+  }
 
-  // Check if user may edit this deal
   const actions = user
     ? getDealActions({ status: deal.status, ownerId: deal.ownerId }, { id: user.id, role: user.role })
     : new Set<string>();
@@ -102,24 +109,11 @@ function EditForm({ id }: { id: string }) {
               : 'You do not own this deal.'}
           </AlertDescription>
         </Alert>
-        <Link to={`/staff/deals/${id}`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+        <Link to={routeTo.staffDealDetail(id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
           Back to deal
         </Link>
       </div>
     );
-  }
-
-  function handleSubmit(values: DealFormValues) {
-    update({
-      title:            values.title,
-      description:      values.description,
-      imageUrl:         values.imageUrl,
-      originalPrice:    values.originalPrice,
-      dealPrice:        values.dealPrice,
-      initialStock:     values.initialStock,
-      perCustomerLimit: values.perCustomerLimit,
-      holdSeconds:      values.holdMinutes * 60,
-    });
   }
 
   return (
@@ -128,22 +122,20 @@ function EditForm({ id }: { id: string }) {
         title="Edit deal"
         description={deal.title}
         action={
-          <Link to={`/staff/deals/${id}`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+          <Link to={routeTo.staffDealDetail(id)} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
             Cancel
           </Link>
         }
       />
       <DealForm
         defaultValues={deal}
-        onSubmit={handleSubmit}
+        onSubmit={(values) => update(toDealPayload(values))}
         loading={isPending}
         submitLabel="Save changes"
       />
     </div>
   );
 }
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function FormSkeleton() {
   return (
@@ -158,17 +150,6 @@ function FormSkeleton() {
           <Skeleton className="h-9 w-full" />
         </div>
       ))}
-    </div>
-  );
-}
-
-function NotFoundInline() {
-  return (
-    <div className="py-16 flex flex-col gap-3">
-      <p className="text-sm font-medium text-text">Deal not found</p>
-      <Link to="/staff/deals" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-        Back to deals
-      </Link>
     </div>
   );
 }

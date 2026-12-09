@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth, RequireRole, PublicOnly } from '@/features/auth/guards';
 import { SessionProvider, useSession } from '@/features/auth/session';
+import { ROLES, STAFF_ROLES } from '@/constants/app.constants';
+import { ROUTES } from '@/constants/routes.constants';
 import { CustomerLayout } from './layouts/CustomerLayout';
 import { StaffLayout } from './layouts/StaffLayout';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -16,8 +18,8 @@ function StaffRedirect({ children }: { children: React.ReactNode }) {
   const { user, status } = useSession();
   // Don't act on stale data — wait for the session query to settle
   if (status === 'loading') return null;
-  if (user && user.role !== 'CUSTOMER') {
-    return <Navigate to="/staff/deals" replace />;
+  if (user && user.role !== ROLES.CUSTOMER) {
+    return <Navigate to={ROUTES.STAFF_DEALS} replace />;
   }
   return <>{children}</>;
 }
@@ -86,37 +88,37 @@ export function AppRouter() {
       <Routes>
         {/* Dev */}
         {import.meta.env.DEV && KitPage && (
-          <Route path="/_kit" element={<S><KitPage /></S>} />
+          <Route path={ROUTES.DEV_KIT} element={<S><KitPage /></S>} />
         )}
 
         {/* Public */}
-        <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
-        <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
-        <Route path="/forbidden" element={<ForbiddenPage />} />
+        <Route path={ROUTES.LOGIN} element={<PublicOnly><LoginPage /></PublicOnly>} />
+        <Route path={ROUTES.REGISTER} element={<PublicOnly><RegisterPage /></PublicOnly>} />
+        <Route path={ROUTES.FORBIDDEN} element={<ForbiddenPage />} />
 
         {/* Customer shell — all authenticated users can browse deals.
             Staff landing on "/" are redirected to /staff/deals. */}
         <Route element={<RequireAuth><CustomerLayout /></RequireAuth>}>
           <Route index element={<StaffRedirect><S><DealListPage /></S></StaffRedirect>} />
-          <Route path="/deals/:id" element={<S><DealDetailPage /></S>} />
-          <Route path="/checkout/:reservationId" element={<RequireRole roles={['CUSTOMER']}><S><CheckoutPage /></S></RequireRole>} />
-          <Route path="/my-reservations" element={<RequireRole roles={['CUSTOMER']}><S><MyReservationsPage /></S></RequireRole>} />
+          <Route path={ROUTES.DEAL_DETAIL} element={<S><DealDetailPage /></S>} />
+          <Route path={ROUTES.CHECKOUT} element={<RequireRole roles={[ROLES.CUSTOMER]}><S><CheckoutPage /></S></RequireRole>} />
+          <Route path={ROUTES.MY_RESERVATIONS} element={<RequireRole roles={[ROLES.CUSTOMER]}><S><MyReservationsPage /></S></RequireRole>} />
         </Route>
 
         {/* Staff */}
-        <Route element={<RequireAuth><RequireRole roles={['ADMIN', 'DEAL_MANAGER']}><StaffLayout /></RequireRole></RequireAuth>}>
-          <Route path="/staff" element={<Navigate to="/staff/deals" replace />} />
-          <Route path="/staff/deals" element={<S><StaffDealsPage /></S>} />
-          <Route path="/staff/deals/new" element={<S><DealFormPage /></S>} />
-          <Route path="/staff/deals/:id" element={<S><StaffDealDetailPage /></S>} />
-          <Route path="/staff/deals/:id/edit" element={<S><DealFormPage /></S>} />
-          <Route path="/staff/deals/:id/ledger" element={<S><DealLedgerPage /></S>} />
-          <Route path="/staff/deals/:id/analytics" element={<S><DealAnalyticsPage /></S>} />
-          <Route path="/staff/reservations" element={<S><StaffReservationsPage /></S>} />
+        <Route element={<RequireAuth><RequireRole roles={[...STAFF_ROLES]}><StaffLayout /></RequireRole></RequireAuth>}>
+          <Route path={ROUTES.STAFF_ROOT} element={<Navigate to={ROUTES.STAFF_DEALS} replace />} />
+          <Route path={ROUTES.STAFF_DEALS} element={<S><StaffDealsPage /></S>} />
+          <Route path={ROUTES.STAFF_DEAL_NEW} element={<S><DealFormPage /></S>} />
+          <Route path={ROUTES.STAFF_DEAL_DETAIL} element={<S><StaffDealDetailPage /></S>} />
+          <Route path={ROUTES.STAFF_DEAL_EDIT} element={<S><DealFormPage /></S>} />
+          <Route path={ROUTES.STAFF_DEAL_LEDGER} element={<S><DealLedgerPage /></S>} />
+          <Route path={ROUTES.STAFF_DEAL_ANALYTICS} element={<S><DealAnalyticsPage /></S>} />
+          <Route path={ROUTES.STAFF_RESERVATIONS} element={<S><StaffReservationsPage /></S>} />
           <Route
-            path="/staff/users"
+            path={ROUTES.STAFF_USERS}
             element={
-              <RequireRole roles={['ADMIN']}>
+              <RequireRole roles={[ROLES.ADMIN]}>
                 <S><UsersPage /></S>
               </RequireRole>
             }

@@ -2,25 +2,11 @@
  * Formatting helpers for the staff Deals table and mobile cards.
  */
 
+import { formatDateOnly, formatTimeOnly } from '@/utils/date';
+
 export interface FormattedSchedule {
   dateLine: string;
   timeLine: string | null;
-}
-
-function formatDateOnly(date: Date, includeYear = true): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    ...(includeYear ? { year: 'numeric' } : {}),
-  }).format(date);
-}
-
-function formatTimeOnly(date: Date): string {
-  return new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(date);
 }
 
 function isSameLocalDay(a: Date, b: Date): boolean {

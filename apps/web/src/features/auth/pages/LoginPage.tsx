@@ -1,91 +1,40 @@
-import { useState, startTransition } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { AuthLayout } from '@/app/layouts/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { useLoginMutation } from '../hooks';
-import { loginSchema, type LoginInput } from '../schemas';
-import { landingForRole } from '../guards';
+import { ROUTES } from '@/constants/routes.constants';
+import { AuthFormField } from '../components/AuthFormField';
 import { DemoAccounts } from '../components/DemoAccounts';
-import { getErrorMessage, isErrorCode } from '@/lib/errors';
-import { useCountdown } from '@/hooks/useCountdown';
+import { useLoginForm } from '../hooks/useLoginForm';
 
 export function LoginPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const params = new URLSearchParams(location.search);
-  const returnTo = params.get('returnTo');
-
-  const { mutate, isPending } = useLoginMutation();
-  const [formError, setFormError] = useState<string | null>(null);
-  const [retryAfterTarget, setRetryAfterTarget] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm<LoginInput>({
-    resolver: zodResolver(loginSchema),
-  });
-
-  const rateLimitCountdown = useCountdown(retryAfterTarget);
-  const isRateLimited = retryAfterTarget !== null && !rateLimitCountdown.isDone;
-
-  function onSubmit(data: LoginInput) {
-    setFormError(null);
-    setRetryAfterTarget(null);
-
-    mutate(data, {
-      onSuccess: (result) => {
-        const role = result.user.role;
-        const isStaffPath = returnTo?.startsWith('/staff');
-        const isStaffUser = role === 'ADMIN' || role === 'DEAL_MANAGER';
-
-        let target: string;
-        if (returnTo && returnTo.startsWith('/') && !(isStaffPath && !isStaffUser)) {
-          target = returnTo;
-        } else {
-          target = landingForRole(role);
-        }
-        // Wrap in startTransition so the cache update from setQueryData
-        // propagates to useMe before the router re-renders the new route
-        startTransition(() => {
-          navigate(target, { replace: true });
-        });
-      },
-      onError: (err) => {
-        if (isErrorCode(err, 'RATE_LIMITED')) {
-          const retryAfterSec = (err as { retryAfter?: number }).retryAfter;
-          if (retryAfterSec) {
-            setRetryAfterTarget(new Date(Date.now() + retryAfterSec * 1000).toISOString());
-          }
-        }
-        // FORBIDDEN on login means the account has been deactivated — give a
-        // specific message instead of the generic "no permission" fallback.
-        if (isErrorCode(err, 'FORBIDDEN')) {
-          setFormError('Your account has been deactivated. Contact your administrator.');
-          return;
-        }
-        setFormError(getErrorMessage(err));
-      },
-    });
-  }
-
-  function handleDemoFill(email: string, password: string) {
-    setValue('email', email);
-    setValue('password', password);
-  }
+  const {
+    register,
+    formState: { errors },
+    isPending,
+    formError,
+    isRateLimited,
+    rateLimitCountdown,
+    handleDemoFill,
+    submitHandler,
+  } = useLoginForm();
 
   return (
     <AuthLayout>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+      <form onSubmit={submitHandler} noValidate className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-semibold text-text leading-[30px] tracking-[-0.01em]">Sign in</h1>
+          <h1 className="text-2xl font-semibold text-text leading-[30px] tracking-[-0.01em]">
+            Sign in
+          </h1>
           <p className="mt-1 text-sm text-text-muted">
             Don't have an account?{' '}
-            <Link to="/register" className="text-accent hover:underline">Register</Link>
+            <Link to={ROUTES.REGISTER} className="text-accent hover:underline">
+              Register
+            </Link>
           </p>
         </div>
 
@@ -95,15 +44,15 @@ export function LoginPage() {
               {formError}
               {isRateLimited && !rateLimitCountdown.isDone && (
                 <span className="ml-1 tabular">
-                  ({rateLimitCountdown.minutes}:{String(rateLimitCountdown.seconds).padStart(2, '0')})
+                  ({rateLimitCountdown.minutes}:
+                  {String(rateLimitCountdown.seconds).padStart(2, '0')})
                 </span>
               )}
             </AlertDescription>
           </Alert>
         )}
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="email" required>Email</Label>
+        <AuthFormField id="email" label="Email" errorMessage={errors.email?.message}>
           <Input
             id="email"
             type="email"
@@ -113,13 +62,9 @@ export function LoginPage() {
             aria-describedby={errors.email ? 'email-error' : undefined}
             {...register('email')}
           />
-          {errors.email && (
-            <p id="email-error" className="text-xs text-danger" role="alert">{errors.email.message}</p>
-          )}
-        </div>
+        </AuthFormField>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password" required>Password</Label>
+        <AuthFormField id="password" label="Password" errorMessage={errors.password?.message}>
           <div className="relative">
             <Input
               id="password"
@@ -140,10 +85,7 @@ export function LoginPage() {
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          {errors.password && (
-            <p id="password-error" className="text-xs text-danger" role="alert">{errors.password.message}</p>
-          )}
-        </div>
+        </AuthFormField>
 
         <Button
           type="submit"

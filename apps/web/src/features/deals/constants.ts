@@ -1,9 +1,12 @@
 import type { FilterChip } from '@/components/ui/filter-chips';
 import type { DealStatus } from '@/lib/status';
 
+export const DEAL_FILTER_ALL = 'all' as const;
+export const DEAL_LIST_SKELETON_COUNT = 6;
+
 /** Filter tabs shown on the deal list page. */
 export const DEAL_FILTER_CHIPS: FilterChip[] = [
-  { value: 'all', label: 'All' },
+  { value: DEAL_FILTER_ALL, label: 'All' },
   { value: 'LIVE', label: 'Live' },
   { value: 'SCHEDULED', label: 'Upcoming' },
   { value: 'SOLD_OUT', label: 'Sold out' },

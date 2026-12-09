@@ -3,8 +3,8 @@
  * Shows full ID, customer, deal link, pricing at reservation time,
  * available timestamps, and status history.
  */
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import {
   Dialog,
@@ -34,7 +34,7 @@ export function StaffReservationDrawer({
   open,
   onOpenChange,
 }: StaffReservationDrawerProps) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
 
   const { data: historyData, isLoading: historyLoading } = useReservationHistory(
     open && reservation ? reservation.id : '',
@@ -52,15 +52,9 @@ export function StaffReservationDrawer({
     actor: h.actor?.name ?? 'System',
   }));
 
-  async function handleCopyId() {
+  function handleCopyId() {
     if (!reservation) return;
-    try {
-      await navigator.clipboard.writeText(reservation.id);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard API unavailable
-    }
+    void copy(reservation.id);
   }
 
   return (

@@ -1,7 +1,7 @@
 import { http } from '@/api/http';
 import type { components } from '@/api/schema';
 
-type User = components['schemas']['User'];
+export type User = components['schemas']['User'];
 
 export interface LoginPayload {
   email: string;

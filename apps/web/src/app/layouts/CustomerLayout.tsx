@@ -1,25 +1,31 @@
 import { type ReactNode } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
 import { ChevronDown, LogOut } from 'lucide-react';
-import { useSession } from '@/features/auth/session';
-import { useLogoutMutation } from '@/features/auth/hooks';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Logo } from '@/components/ui/logo';
 import {
   DropdownMenu,
-  DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ROLE_LABELS } from '@/lib/status';
+import { Logo } from '@/components/ui/logo';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { ROUTES } from '@/constants/routes.constants';
+import { useLogoutMutation } from '@/features/auth/hooks';
+import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/cn';
+import { ROLE_LABELS } from '@/lib/status';
 
 interface CustomerLayoutProps {
   children?: ReactNode;
 }
+
+const CUSTOMER_NAV_ITEMS = [
+  { to: ROUTES.HOME, label: 'Deals', end: true },
+  { to: ROUTES.MY_RESERVATIONS, label: 'My reservations', end: false },
+] as const;
 
 const NAV_LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
   cn(
@@ -36,6 +42,18 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function CustomerNavLinks({ className }: { className: string }) {
+  return (
+    <nav className={className} aria-label="Main navigation">
+      {CUSTOMER_NAV_ITEMS.map((item) => (
+        <NavLink key={item.to} to={item.to} end={item.end} className={NAV_LINK_CLASS}>
+          {item.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export function CustomerLayout({ children }: CustomerLayoutProps) {
   const { user } = useSession();
   const logout = useLogoutMutation();
@@ -46,29 +64,18 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
 
   return (
     <div className="min-h-screen bg-bg flex flex-col">
-      {/* Top bar */}
       <header className="sticky top-0 z-30 bg-surface border-b border-border">
         <div className="w-full px-4 sm:px-6 lg:px-8 h-14 flex items-center gap-6">
-          {/* Wordmark */}
           <Link
-            to="/"
+            to={ROUTES.HOME}
             className="shrink-0 hover:opacity-80 transition-opacity"
             aria-label="DealDrop home"
           >
             <Logo size="md" />
           </Link>
 
-          {/* Desktop nav — hidden on mobile */}
-          <nav className="hidden sm:flex items-center gap-0.5" aria-label="Main navigation">
-            <NavLink to="/" end className={NAV_LINK_CLASS}>
-              Deals
-            </NavLink>
-            <NavLink to="/my-reservations" className={NAV_LINK_CLASS}>
-              My reservations
-            </NavLink>
-          </nav>
+          <CustomerNavLinks className="hidden sm:flex items-center gap-0.5" />
 
-          {/* Right-side actions — pushed to the right */}
           <div className="flex items-center gap-1.5 ml-auto">
             <ThemeToggle />
 
@@ -113,23 +120,11 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
           </div>
         </div>
 
-        {/* Mobile nav — full-width link row below the top bar */}
         <div className="sm:hidden border-t border-border">
-          <nav
-            className="w-full px-4 h-11 flex items-center gap-1"
-            aria-label="Main navigation"
-          >
-            <NavLink to="/" end className={NAV_LINK_CLASS}>
-              Deals
-            </NavLink>
-            <NavLink to="/my-reservations" className={NAV_LINK_CLASS}>
-              My reservations
-            </NavLink>
-          </nav>
+          <CustomerNavLinks className="w-full px-4 h-11 flex items-center gap-1" />
         </div>
       </header>
 
-      {/* Page content */}
       <main className="flex-1 max-w-[1120px] mx-auto w-full px-4 py-8">
         {children ?? <Outlet />}
       </main>

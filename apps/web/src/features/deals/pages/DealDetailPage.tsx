@@ -1,28 +1,23 @@
 /**
  * Customer deal detail page — /deals/:id
- * design.md 10.3 · requirements.md 7.4
  */
-import { useParams, Link } from 'react-router-dom';
-import { useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { isApiError } from '@/api/http';
+import { ResourceStateView } from '@/components/common/ResourceStateView';
+import { Countdown } from '@/components/domain/Countdown';
+import { StockBar } from '@/components/domain/StockBar';
+import { ErrorState } from '@/components/ui/error-state';
+import { ROUTES } from '@/constants/routes.constants';
+import { ReservePanel } from '@/features/reservations/components/ReservePanel';
 import { cn } from '@/lib/cn';
-import { formatMoney, discountPercent } from '@/lib/money';
+import { discountPercent, formatMoney } from '@/lib/money';
 import { DEAL_STATUS_LABELS, type DealStatus } from '@/lib/status';
+import { isUuid } from '@/lib/uuid';
+import { DealDetailSkeleton } from '../components/customer/DealDetailSkeleton';
 import { DealHero } from '../components/customer/DealHero';
 import { DealMeta } from '../components/customer/DealMeta';
-import { StockBar } from '@/components/domain/StockBar';
-import { Countdown } from '@/components/domain/Countdown';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ErrorState } from '@/components/ui/error-state';
-import { buttonVariants } from '@/components/ui/button';
-import { useLiveDeal } from '../hooks';
-import { dealKeys } from '../keys';
-import { isUuid } from '@/lib/uuid';
-import { POLL_GO_LIVE_MS } from '../constants';
-import { useCountdown } from '@/hooks/useCountdown';
-import { ReservePanel } from '@/features/reservations/components/ReservePanel';
-import type { ApiError } from '@/api/http';
+import { useDealDetailLive } from '../hooks/useDealDetailLive';
 
 const STATUS_DOT_CLASS: Record<DealStatus, string> = {
   DRAFT: 'bg-text-subtle',
@@ -32,74 +27,61 @@ const STATUS_DOT_CLASS: Record<DealStatus, string> = {
   ENDED: 'bg-text-subtle',
 };
 
+function DealNotFound() {
+  return (
+    <ResourceStateView
+      code="404"
+      title="Deal not found"
+      description="This deal doesn't exist or the link is incorrect."
+      actionLabel="Back to deals"
+      actionTo={ROUTES.HOME}
+    />
+  );
+}
+
 export function DealDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
-  if (!isUuid(id)) return <NotFoundView />;
+  if (!isUuid(id)) return <DealNotFound />;
   return <DealDetailContent id={id} />;
 }
 
-// ─── Inner component ──────────────────────────────────────────────────────────
-
 function DealDetailContent({ id }: { id: string }) {
-  const qc = useQueryClient();
-  const { data, isLoading, isError, error, refetch } = useLiveDeal(id);
-  const deal = data?.deal;
-
-  const goLiveCountdown = useCountdown(
-    deal?.status === 'SCHEDULED' ? (deal.goLiveAt ?? null) : null,
-  );
-
-  const fastPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(() => {
-    if (goLiveCountdown.isDone && deal?.status === 'SCHEDULED') {
-      fastPollRef.current ??= setInterval(
-        () => void qc.invalidateQueries({ queryKey: dealKeys.detail(id) }),
-        POLL_GO_LIVE_MS,
-      );
-    } else {
-      clearInterval(fastPollRef.current ?? undefined);
-      fastPollRef.current = null;
-    }
-    return () => clearInterval(fastPollRef.current ?? undefined);
-  }, [goLiveCountdown.isDone, deal?.status, id, qc]);
+  const { deal, isLoading, isError, error, refetch } = useDealDetailLive(id);
 
   if (isLoading) return <DealDetailSkeleton />;
 
   if (isError) {
-    const apiError = error as ApiError | null;
-    if (apiError?.status === 404 || apiError?.code === 'VALIDATION_ERROR') return <NotFoundView />;
+    if (isApiError(error) && (error.status === 404 || error.code === 'VALIDATION_ERROR')) {
+      return <DealNotFound />;
+    }
     return <ErrorState error={error} onRetry={() => void refetch()} className="py-16" />;
   }
 
-  if (!deal) return <NotFoundView />;
+  if (!deal) return <DealNotFound />;
 
-  const isLive      = deal.status === 'LIVE';
+  const isLive = deal.status === 'LIVE';
   const isScheduled = deal.status === 'SCHEDULED';
-  const isSoldOut   = deal.status === 'SOLD_OUT';
-  const isEnded     = deal.status === 'ENDED';
-  const isDimmed    = isSoldOut || isEnded;
+  const isSoldOut = deal.status === 'SOLD_OUT';
+  const isEnded = deal.status === 'ENDED';
+  const isDimmed = isSoldOut || isEnded;
 
   const hasDiscount = deal.originalPrice > deal.dealPrice;
   const pct = hasDiscount ? discountPercent(deal.originalPrice, deal.dealPrice) : 0;
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Breadcrumb */}
       <nav
         className="flex items-center gap-1.5 text-xs text-text-muted min-w-0"
         aria-label="Breadcrumb"
       >
-        <Link to="/" className="hover:text-text transition-colors shrink-0">
+        <Link to={ROUTES.HOME} className="hover:text-text transition-colors shrink-0">
           Deals
         </Link>
         <ChevronRight className="h-3.5 w-3.5 text-text-subtle shrink-0" aria-hidden="true" />
         <span className="text-text font-medium truncate">{deal.title}</span>
       </nav>
 
-      {/* Main 2-column PDP layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-
-        {/* ── Left column: sticky product image ──────────────────────── */}
         <div className="lg:col-span-6 lg:sticky lg:top-20">
           <DealHero
             src={deal.imageUrl}
@@ -109,9 +91,7 @@ function DealDetailContent({ id }: { id: string }) {
           />
         </div>
 
-        {/* ── Right column: unified offer panel ──────────────────────── */}
         <div className="lg:col-span-6 flex flex-col">
-          {/* Status + Title + Description */}
           <div className="flex flex-col items-start">
             <span
               className={cn(
@@ -138,7 +118,6 @@ function DealDetailContent({ id }: { id: string }) {
             )}
           </div>
 
-          {/* Pricing block */}
           <div className="mt-6 pt-5 border-t border-border flex items-baseline flex-wrap gap-x-3 gap-y-1.5 tabular">
             <span className="text-[30px] leading-none font-bold tracking-[-0.025em] text-text">
               {formatMoney(deal.dealPrice)}
@@ -164,7 +143,6 @@ function DealDetailContent({ id }: { id: string }) {
             )}
           </div>
 
-          {/* Live stock & countdown */}
           {isLive && (
             <div className="mt-5 flex flex-col gap-3">
               <StockBar
@@ -181,7 +159,6 @@ function DealDetailContent({ id }: { id: string }) {
             </div>
           )}
 
-          {/* Scheduled countdown */}
           {isScheduled && deal.goLiveAt && (
             <div className="mt-5 rounded-lg bg-surface-subtle border border-border/80 px-4 py-3 flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-text-muted">Goes live in</span>
@@ -189,7 +166,6 @@ function DealDetailContent({ id }: { id: string }) {
             </div>
           )}
 
-          {/* Availability / Reserve Action */}
           <div className="mt-5">
             {isLive && (
               <div className="rounded-xl border border-border bg-surface p-5">
@@ -224,7 +200,6 @@ function DealDetailContent({ id }: { id: string }) {
             )}
           </div>
 
-          {/* Offer Details */}
           <div className="mt-6 pt-5 border-t border-border">
             <h2 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2">
               Offer details
@@ -232,55 +207,7 @@ function DealDetailContent({ id }: { id: string }) {
             <DealMeta deal={deal} />
           </div>
         </div>
-
       </div>
-    </div>
-  );
-}
-
-// ─── Skeletons ────────────────────────────────────────────────────────────────
-
-function DealDetailSkeleton() {
-  return (
-    <div className="flex flex-col gap-6">
-      <Skeleton className="h-4 w-48" />
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        <div className="lg:col-span-6">
-          <Skeleton className="w-full aspect-[4/3] rounded-xl" />
-        </div>
-        <div className="lg:col-span-6 flex flex-col">
-          <Skeleton className="h-6 w-20 rounded-md" />
-          <Skeleton className="h-8 w-3/4 mt-3" />
-          <Skeleton className="h-4 w-full mt-2.5" />
-          <Skeleton className="h-4 w-2/3 mt-1.5" />
-
-          <div className="mt-6 pt-5 border-t border-border flex items-baseline gap-3">
-            <Skeleton className="h-8 w-32" />
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-6 w-16 rounded-md" />
-          </div>
-
-          <Skeleton className="h-14 w-full rounded-xl mt-5" />
-
-          <div className="mt-6 pt-5 border-t border-border flex flex-col gap-3">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function NotFoundView() {
-  return (
-    <div className="py-16 flex flex-col items-start gap-3">
-      <p className="text-xs font-medium text-text-muted uppercase tracking-wide">404</p>
-      <h1 className="text-2xl font-semibold text-text">Deal not found</h1>
-      <p className="text-sm text-text-muted">This deal doesn't exist or the link is incorrect.</p>
-      <Link to="/" className={buttonVariants({ variant: 'secondary' })}>Back to deals</Link>
     </div>
   );
 }

@@ -1,81 +1,70 @@
 /**
  * Staff: Deal Analytics — /staff/deals/:id/analytics
- * frontend-requirements.md 7.15 · frontend-modules.md M10
- *
- * Access: admin or owner manager (server returns 403 for anyone else).
- * Shows a date-range picker and a grid of 9–10 metric cards.
  */
-import { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { PageHeader } from '@/components/ui/page-header';
-import { ErrorState } from '@/components/ui/error-state';
-import { EmptyState } from '@/components/ui/empty-state';
+import { Link, useParams } from 'react-router-dom';
+import { isApiError } from '@/api/http';
+import { ResourceStateView } from '@/components/common/ResourceStateView';
 import { buttonVariants } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { ROUTES, routeTo } from '@/constants/routes.constants';
 import { isUuid } from '@/lib/uuid';
-import { useDeal } from '@/features/deals/hooks';
-import { useAnalytics } from '../hooks';
-import { DateRangePicker } from '../components/DateRangePicker';
 import { AnalyticsGrid } from '../components/AnalyticsGrid';
+import { DateRangePicker } from '../components/DateRangePicker';
+import { useDealAnalyticsRange } from '../hooks/useDealAnalyticsRange';
 
 export function DealAnalyticsPage() {
   const { id = '' } = useParams<{ id: string }>();
-  if (!isUuid(id)) return <NotFoundView />;
+  if (!isUuid(id)) {
+    return (
+      <ResourceStateView
+        code="404"
+        title="Deal not found"
+        description="The requested deal could not be found."
+        actionLabel="Back to deals"
+        actionTo={ROUTES.STAFF_DEALS}
+      />
+    );
+  }
   return <AnalyticsContent dealId={id} />;
 }
 
 function AnalyticsContent({ dealId }: { dealId: string }) {
-  // Load the deal to know createdAt and goLiveAt for the default range
-  const { data: dealData } = useDeal(dealId);
-  const deal = dealData?.deal;
-
-  const [mountNowIso] = useState(() => new Date().toISOString());
-  const defaultFrom =
-    deal?.goLiveAt && new Date(deal.goLiveAt) <= new Date(mountNowIso)
-      ? deal.goLiveAt
-      : deal?.createdAt ?? new Date(0).toISOString();
-  const defaultTo =
-    deal?.endAt && new Date(deal.endAt) <= new Date(mountNowIso)
-      ? deal.endAt
-      : mountNowIso;
-
-  const [from, setFrom] = useState<string | undefined>(undefined);
-  const [to,   setTo]   = useState<string | undefined>(undefined);
-
-  // Use deal-derived defaults on first load, then user selection
-  const resolvedFrom = from ?? defaultFrom;
-  const resolvedTo   = to   ?? defaultTo;
-  const { data, isLoading, isError, error, refetch } = useAnalytics(
-    dealId,
+  const {
+    deal,
     resolvedFrom,
     resolvedTo,
-  );
+    applyRange,
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useDealAnalyticsRange(dealId);
 
   const analytics = data?.analytics;
-  const is403 = isError && (error as { status?: number })?.status === 403;
+  const is403 = isError && isApiError(error) && error.status === 403;
 
   if (is403) {
     return (
-      <div className="py-16 flex flex-col gap-3">
-        <p className="text-sm font-medium text-text">Access denied</p>
-        <p className="text-sm text-text-muted">
-          You can only view analytics for deals you own.
-        </p>
-        <Link to={`/staff/deals/${dealId}`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-          Back to deal
-        </Link>
-      </div>
+      <ResourceStateView
+        title="Access denied"
+        description="You can only view analytics for deals you own."
+        actionLabel="Back to deal"
+        actionTo={routeTo.staffDealDetail(dealId)}
+      />
     );
   }
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
       <PageHeader
         title="Analytics"
         description={deal ? `Performance metrics for "${deal.title}"` : 'Deal performance metrics'}
         action={
           <Link
-            to={`/staff/deals/${dealId}`}
+            to={routeTo.staffDealDetail(dealId)}
             className={buttonVariants({ variant: 'secondary', size: 'sm' })}
           >
             Back to deal
@@ -83,14 +72,12 @@ function AnalyticsContent({ dealId }: { dealId: string }) {
         }
       />
 
-      {/* Date range */}
       <DateRangePicker
         from={resolvedFrom}
         to={resolvedTo}
-        onApply={(f, t) => { setFrom(f); setTo(t); }}
+        onApply={applyRange}
       />
 
-      {/* Period label */}
       {analytics && (
         <p className="text-xs text-text-subtle">
           Showing data from{' '}
@@ -104,12 +91,10 @@ function AnalyticsContent({ dealId }: { dealId: string }) {
         </p>
       )}
 
-      {/* Error */}
       {isError && !is403 && (
         <ErrorState error={error} onRetry={() => void refetch()} className="py-8" />
       )}
 
-      {/* Empty */}
       {!isLoading && !isError && analytics?.totalReservations === 0 && (
         <EmptyState
           title="No reservations in this period."
@@ -117,25 +102,7 @@ function AnalyticsContent({ dealId }: { dealId: string }) {
         />
       )}
 
-      {/* Grid */}
-      {(!isError) && (
-        <AnalyticsGrid
-          data={analytics}
-          loading={isLoading}
-        />
-      )}
-    </div>
-  );
-}
-
-function NotFoundView() {
-  return (
-    <div className="py-16 flex flex-col gap-3">
-      <p className="text-xs font-medium text-text-muted uppercase tracking-wide">404</p>
-      <h1 className="text-xl font-semibold text-text">Deal not found</h1>
-      <Link to="/staff/deals" className={buttonVariants({ variant: 'secondary' })}>
-        Back to deals
-      </Link>
+      {!isError && <AnalyticsGrid data={analytics} loading={isLoading} />}
     </div>
   );
 }

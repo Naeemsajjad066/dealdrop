@@ -18,6 +18,8 @@ import {
 } from '@/lib/status';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { TIMING } from '@/constants/app.constants';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { useCountdown } from '@/hooks/useCountdown';
 import { useCancelMutation } from '../hooks';
 import { CancelReservationDialog } from './CancelReservationDialog';
@@ -49,7 +51,7 @@ export function ReservationRow({
   onHoldExpired,
 }: ReservationRowProps) {
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
   const [imgError, setImgError] = useState(false);
 
   const { mutate: cancel, isPending: cancelling } = useCancelMutation({
@@ -87,14 +89,8 @@ export function ReservationRow({
   const StatusIcon = STATUS_ICONS[reservation.status];
   const dealAvailable = canViewDeal(deal);
 
-  async function handleCopyRef() {
-    try {
-      await navigator.clipboard.writeText(reservation.id);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard API unavailable; ignore silently
-    }
+  function handleCopyRef() {
+    void copy(reservation.id);
   }
 
   const countdownLabel = (() => {
@@ -105,7 +101,7 @@ export function ReservationRow({
     return `${hh}${mm}:${ss}`;
   })();
 
-  const isUrgent = isHeld && !countdown.isDone && countdown.remainingMs < 60_000;
+  const isUrgent = isHeld && !countdown.isDone && countdown.remainingMs < TIMING.URGENT_HOLD_MS;
 
   return (
     <article

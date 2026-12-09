@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import {
   Dialog,
@@ -33,7 +33,7 @@ export function ReservationDetailDialog({
   open,
   onOpenChange,
 }: ReservationDetailDialogProps) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
 
   const { data: historyData, isLoading: historyLoading } = useReservationHistory(
     open && reservation ? reservation.id : '',
@@ -75,15 +75,9 @@ export function ReservationDetailDialog({
     return fallback;
   })();
 
-  async function handleCopyId() {
+  function handleCopyId() {
     if (!reservation) return;
-    try {
-      await navigator.clipboard.writeText(reservation.id);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Ignore if clipboard unavailable
-    }
+    void copy(reservation.id);
   }
 
   return (

@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { formatDateTimeWithSeconds } from '@/utils/date';
 
 interface RefreshControlsProps {
   onRefresh: () => void;
@@ -17,25 +18,7 @@ interface RefreshControlsProps {
 
 const AUTO_INTERVAL_MS = 10_000;
 
-export function formatLedgerDateTime(input: string | number | Date): string {
-  const date = input instanceof Date ? input : new Date(input);
-  if (Number.isNaN(date.getTime())) return '—';
-
-  const datePart = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
-
-  const timePart = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
-  }).format(date);
-
-  return `${datePart}, ${timePart}`;
-}
+export const formatLedgerDateTime = formatDateTimeWithSeconds;
 
 export function RefreshControls({
   onRefresh,
