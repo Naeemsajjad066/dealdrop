@@ -21,15 +21,33 @@ import { isApiError } from '@/api/http';
 
 // ─── List ─────────────────────────────────────────────────────────────────────
 
-/** Fetch the current user's reservations, optionally filtered. */
+/**
+ * Fetch the current user's reservations with live polling.
+ * Polls every 3 s when any reservation is HELD or PAYMENT_PENDING so status
+ * changes made by the worker (expiry, payment confirmation) appear without a
+ * manual reload. Falls back to 15 s when all reservations are in a terminal
+ * state, and pauses when the tab is hidden.
+ */
 export function useMyReservations(
   filters: ReservationListFilters = {},
   options: { enabled?: boolean } = {},
 ) {
+  const isVisible = usePageVisibility();
+
   return useQuery({
     queryKey: reservationKeys.list(filters),
     queryFn: () => listReservations(filters),
     enabled: options.enabled !== false,
+    refetchOnWindowFocus: true,
+    refetchIntervalInBackground: false,
+    refetchInterval: (query) => {
+      if (!isVisible) return false;
+      const list = query.state.data?.reservations ?? [];
+      const hasInFlight = list.some(
+        (r) => r.status === 'HELD' || r.status === 'PAYMENT_PENDING',
+      );
+      return hasInFlight ? 3_000 : 15_000;
+    },
   });
 }
 
