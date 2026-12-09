@@ -113,8 +113,10 @@ function CheckoutContent({ id }: { id: string }) {
   // ── Expire immediately when hold countdown reaches zero ──────────────────
   // The redirect/sync effect already maps HELD+expired → PAY_EXPIRED, but it
   // only reruns when reservation.status changes (which needs a server round-trip).
-  // This timer fires exactly at expiresAt so the UI flips the moment time runs
-  // out — no worker scan delay, no extra poll needed.
+  // This timer fires after the countdown display has visually reached zero:
+  //   - wait until expiresAt passes (ms <= 0)
+  //   - add 1100ms buffer so the 1-second interval countdown finishes its last
+  //     tick and shows "00:00:00" before the expired screen replaces it.
   // Guard: only applies while in idle/declined/invalidCard (not pending — a
   // payment in flight may still succeed even after the UI countdown hits zero).
   useEffect(() => {
@@ -126,16 +128,16 @@ function CheckoutContent({ id }: { id: string }) {
 
     const ms = new Date(reservation.expiresAt).getTime() - Date.now();
 
-    // Already past expiresAt — dispatch immediately
-    if (ms <= 0) {
-      dispatch({ type: 'PAY_EXPIRED' });
-      return;
-    }
+    // Add 1100ms so the countdown display reaches "00:00:00" before the screen flips.
+    // The countdown ticks every 1000ms (floor-based), so without this buffer the
+    // expired screen can appear while the display still shows "00:00:02".
+    const DISPLAY_BUFFER_MS = 1100;
+    const delay = Math.max(0, ms) + DISPLAY_BUFFER_MS;
 
-    // Schedule dispatch at the exact expiry moment
+    // Schedule dispatch at the exact expiry moment + display buffer
     const timer = setTimeout(() => {
       dispatch({ type: 'PAY_EXPIRED' });
-    }, ms);
+    }, delay);
 
     return () => clearTimeout(timer);
   }, [reservation?.expiresAt, reservation?.status, ctx.state]);
@@ -164,10 +166,12 @@ function CheckoutContent({ id }: { id: string }) {
 
     // If machine reset to idle (after POLL_HELD) but the hold is now expired,
     // move straight to the expired view rather than showing the disabled form.
+    // Use a small buffer (same as the timer above) so the countdown finishes
+    // displaying "00:00:00" before the screen flips.
     if (
       ctx.state === 'idle' &&
       reservation.status === 'HELD' &&
-      new Date(reservation.expiresAt) <= new Date()
+      new Date(reservation.expiresAt).getTime() + 1100 <= Date.now()
     ) {
       dispatch({ type: 'PAY_EXPIRED' });
       return;
