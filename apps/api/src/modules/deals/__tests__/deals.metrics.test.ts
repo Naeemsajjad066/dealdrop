@@ -10,6 +10,9 @@ vi.mock('@dealdrop/db', () => ({
     reservation: {
       findMany: vi.fn(),
     },
+    stockLedger: {
+      aggregate: vi.fn().mockResolvedValue({ _sum: { delta: 0 } }),
+    },
   },
 }));
 
