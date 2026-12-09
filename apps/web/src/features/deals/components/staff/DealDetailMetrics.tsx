@@ -22,7 +22,7 @@ export function DealDetailMetrics({ deal, metrics }: DealDetailMetricsProps) {
       ? 'bg-ink-muted'
       : remainingPct <= 20
         ? 'bg-accent'
-        : 'bg-navy-700';
+        : 'bg-[var(--section-heading)]';
 
   const totalOut = outcomes.totalReservations;
   const activeCount = outcomes.held + outcomes.processing;

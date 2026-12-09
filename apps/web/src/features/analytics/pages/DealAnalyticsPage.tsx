@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES, routeTo } from '@/constants/routes.constants';
 import { isUuid } from '@/lib/uuid';
+import { AnalyticsCharts } from '../components/AnalyticsCharts';
 import { AnalyticsGrid } from '../components/AnalyticsGrid';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { useDealAnalyticsRange } from '../hooks/useDealAnalyticsRange';
@@ -81,11 +82,11 @@ function AnalyticsContent({ dealId }: { dealId: string }) {
       {analytics && (
         <p className="text-xs text-ink-muted">
           Showing data from{' '}
-          <span className="text-navy-700 font-medium">
+          <span className="text-text-strong font-medium">
             {new Date(analytics.period.from).toLocaleString()}
           </span>{' '}
           to{' '}
-          <span className="text-navy-700 font-medium">
+          <span className="text-text-strong font-medium">
             {new Date(analytics.period.to).toLocaleString()}
           </span>
         </p>
@@ -102,6 +103,7 @@ function AnalyticsContent({ dealId }: { dealId: string }) {
         />
       )}
 
+      {!isError && <AnalyticsCharts data={analytics} loading={isLoading} />}
       {!isError && <AnalyticsGrid data={analytics} loading={isLoading} />}
     </div>
   );

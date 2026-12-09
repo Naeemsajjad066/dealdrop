@@ -3,6 +3,7 @@
  * Shows a large tabular primary value, label, and optional sub-label.
  * design.md 8.1 (card) + 5 (typography) · frontend-requirements.md 7.15
  */
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 
@@ -19,7 +20,7 @@ interface MetricCardProps {
 }
 
 const VALUE_COLORS: Record<Variant, string> = {
-  neutral: 'text-text',
+  neutral: 'text-text-strong',
   success: 'text-success',
   danger:  'text-danger',
   warning: 'text-warning',
@@ -35,30 +36,30 @@ export function MetricCard({
 }: MetricCardProps) {
   if (loading) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-4 flex flex-col gap-2">
+      <Card className="p-5 flex flex-col gap-2">
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-8 w-16" />
         <Skeleton className="h-3 w-20" />
-      </div>
+      </Card>
     );
   }
 
   return (
-    <div
+    <Card
       className={cn(
-        'rounded-lg border border-border bg-surface p-4 flex flex-col gap-1',
+        'p-5 flex flex-col gap-1',
         muted && 'opacity-40',
       )}
     >
-      <p className="text-xs font-medium text-text-muted uppercase tracking-wide">
+      <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">
         {label}
       </p>
-      <p className={cn('text-2xl font-semibold tabular', VALUE_COLORS[variant])}>
+      <p className={cn('text-2xl font-semibold tabular-nums', VALUE_COLORS[variant])}>
         {value}
       </p>
       {subLabel && (
-        <p className="text-xs text-text-subtle">{subLabel}</p>
+        <p className="text-xs text-ink-muted">{subLabel}</p>
       )}
-    </div>
+    </Card>
   );
 }

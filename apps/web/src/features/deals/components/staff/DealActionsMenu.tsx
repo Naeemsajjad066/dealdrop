@@ -58,7 +58,7 @@ export function DealActionsMenu({ deal, user, compact = true, hideView = false, 
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           ) : (
-            <Button variant="secondary" size="sm">
+            <Button variant="primary" size="sm">
               Actions
             </Button>
           )}

@@ -146,7 +146,7 @@ export function StaffLayout({ children }: StaffLayoutProps) {
   );
 
   return (
-    <div className="h-screen overflow-hidden bg-bg flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-bg flex flex-col lg:flex-row">
 
       {/* ── Mobile top bar ─────────────────────────────────────── */}
       <header className="lg:hidden sticky top-0 z-30 h-14 bg-sidebar-bg border-b border-sidebar-border px-4 flex items-center gap-3 shrink-0">
@@ -174,7 +174,7 @@ export function StaffLayout({ children }: StaffLayoutProps) {
 
       {/* ── Desktop sidebar ────────────────────────────────────── */}
       <aside
-        className="hidden lg:flex flex-col w-[256px] shrink-0 h-screen bg-sidebar-bg border-r border-sidebar-border"
+        className="hidden lg:flex flex-col w-[256px] shrink-0 sticky top-0 h-screen bg-sidebar-bg border-r border-sidebar-border"
         aria-label="Portal sidebar"
       >
         {/* Sidebar header */}
@@ -238,7 +238,7 @@ export function StaffLayout({ children }: StaffLayoutProps) {
       )}
 
       {/* ── Main content area ──────────────────────────────────── */}
-      <main className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+      <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
         <div className="max-w-6xl mx-auto">{children ?? <Outlet />}</div>
       </main>
     </div>

@@ -4,6 +4,7 @@
    ============================================================ */
 
 :root {
+  color-scheme: light;
   /* ---- 60% Gypsum (canvas) ---- */
   --bg:            #ECE8E0;   /* page background */
   --bg-sunken:     #E2DDD3;   /* wells, table header on light, code blocks */
@@ -94,6 +95,7 @@
 
 /* Dark theme — Gypsum / Prussian / Traffic Orange dark tokens */
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg:            #0F1B2D;
   --bg-sunken:     #0A1220;
   --surface:       #162840;

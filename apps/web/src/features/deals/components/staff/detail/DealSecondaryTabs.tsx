@@ -5,6 +5,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { ROUTES, routeTo } from '@/constants/routes.constants';
+import { AnalyticsCharts } from '@/features/analytics/components/AnalyticsCharts';
 import { AnalyticsGrid } from '@/features/analytics/components/AnalyticsGrid';
 import { DateRangePicker } from '@/features/analytics/components/DateRangePicker';
 import { useAnalytics } from '@/features/analytics/hooks';
@@ -36,10 +37,10 @@ export function DealReservationsTab({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-text">Reservations ({totalCount})</h2>
+        <h2 className="text-base font-semibold text-text-strong">Reservations ({totalCount})</h2>
         <Link
           to={`${ROUTES.STAFF_RESERVATIONS}?dealId=${dealId}`}
-          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          className={buttonVariants({ variant: 'primary', size: 'sm' })}
         >
           Open in Reservations
         </Link>
@@ -122,7 +123,7 @@ export function DealInlineAnalyticsTab({ deal }: { deal: Deal }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-text">Analytics</h2>
+        <h2 className="text-base font-semibold text-text-strong">Analytics</h2>
         <Link
           to={routeTo.staffDealAnalytics(deal.id)}
           className="text-xs font-semibold text-link hover:underline inline-flex items-center gap-1"
@@ -149,7 +150,10 @@ export function DealInlineAnalyticsTab({ deal }: { deal: Deal }) {
           description="Try a wider date range to see activity."
         />
       ) : (
-        <AnalyticsGrid data={data?.analytics} loading={isLoading} />
+        <div className="flex flex-col gap-6">
+          <AnalyticsCharts data={data?.analytics} loading={isLoading} />
+          <AnalyticsGrid data={data?.analytics} loading={isLoading} />
+        </div>
       )}
     </div>
   );

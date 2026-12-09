@@ -27,7 +27,7 @@ const buttonVariants = cva(
         ].join(' '),
         // Secondary — navy-700 fill, gypsum text
         secondary: [
-          'bg-navy-700 text-on-navy border-navy-700',
+          'bg-navy-700 text-[var(--on-navy)] border-navy-700',
           'hover:bg-navy-600 hover:border-navy-600',
           'active:bg-navy-800 active:border-navy-800',
         ].join(' '),
