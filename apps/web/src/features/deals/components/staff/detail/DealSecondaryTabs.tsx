@@ -77,7 +77,7 @@ export function DealInlineLedgerTab({ dealId }: { dealId: string }) {
         <h2 className="text-base font-semibold text-text">Stock ledger</h2>
         <Link
           to={routeTo.staffDealLedger(dealId)}
-          className="text-xs font-medium text-accent hover:underline inline-flex items-center gap-1"
+          className="text-xs font-semibold text-link hover:underline inline-flex items-center gap-1"
         >
           Full ledger view
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -125,7 +125,7 @@ export function DealInlineAnalyticsTab({ deal }: { deal: Deal }) {
         <h2 className="text-base font-semibold text-text">Analytics</h2>
         <Link
           to={routeTo.staffDealAnalytics(deal.id)}
-          className="text-xs font-medium text-accent hover:underline inline-flex items-center gap-1"
+          className="text-xs font-semibold text-link hover:underline inline-flex items-center gap-1"
         >
           Full analytics view
           <ExternalLink className="h-3 w-3" aria-hidden="true" />

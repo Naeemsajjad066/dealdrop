@@ -68,7 +68,7 @@ export function StaffReservationMobileCard({
         <Link
           to={routeTo.staffDealDetail(r.dealId)}
           onClick={(e) => e.stopPropagation()}
-          className="font-medium text-accent hover:underline truncate max-w-[160px]"
+          className="font-semibold text-link hover:underline truncate max-w-[160px]"
         >
           {r.deal?.title ?? `${r.dealId.slice(0, 8)}…`}
         </Link>

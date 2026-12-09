@@ -39,10 +39,10 @@ export function DealMeta({ deal }: DealMetaProps) {
       {rows.map(({ label, value }) => (
         <div
           key={label}
-          className="flex items-baseline justify-between gap-4 py-2.5 border-b border-border/70 last:border-0"
+          className="flex items-baseline justify-between gap-4 py-2.5 border-b border-divider last:border-0"
         >
-          <dt className="text-[13px] text-text-muted shrink-0">{label}</dt>
-          <dd className="text-[13px] text-text font-medium text-right tabular">{value}</dd>
+          <dt className="text-[13px] text-ink-muted shrink-0">{label}</dt>
+          <dd className="text-[13px] text-text-strong font-medium text-right tabular">{value}</dd>
         </div>
       ))}
     </dl>

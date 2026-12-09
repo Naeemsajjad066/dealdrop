@@ -65,13 +65,13 @@ export function ReservePanel({ deal }: ReservePanelProps) {
     <div className="flex flex-col gap-4">
       {/* Usage display */}
       {usage > 0 && (
-        <p className="text-xs text-text-muted">
+        <p className="text-xs text-ink-muted">
           You hold{' '}
-          <span className="font-medium text-text tabular">
+          <span className="font-medium text-text-strong tabular">
             {usage}
           </span>{' '}
           of{' '}
-          <span className="font-medium text-text tabular">
+          <span className="font-medium text-text-strong tabular">
             {deal.perCustomerLimit}
           </span>{' '}
           allowed units.
@@ -80,14 +80,14 @@ export function ReservePanel({ deal }: ReservePanelProps) {
 
       {/* Limit reached */}
       {isLimitReached && (
-        <p className="text-xs text-text-muted border border-border rounded-md px-3 py-2 bg-surface-subtle">
+        <p className="text-xs text-ink-muted border border-divider rounded-[var(--radius-md)] px-3 py-2 bg-well">
           You've reached the per-customer limit for this deal.
         </p>
       )}
 
       {/* Stock exhausted (not because of limit) */}
       {isStockExhausted && !isLimitReached && (
-        <p className="text-xs text-text-muted border border-border rounded-md px-3 py-2 bg-surface-subtle">
+        <p className="text-xs text-ink-muted border border-divider rounded-[var(--radius-md)] px-3 py-2 bg-well">
           No units left to reserve. Cancellations may release stock.
         </p>
       )}

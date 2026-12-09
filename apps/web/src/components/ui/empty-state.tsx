@@ -11,14 +11,12 @@ interface EmptyStateProps {
 function EmptyState({ title, description, action, className }: EmptyStateProps) {
   return (
     <div className={cn('flex flex-col items-start py-10', className)}>
-      {/* Text block — title and description tightly grouped */}
       <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-semibold text-text">{title}</p>
+        <p className="text-sm font-semibold text-navy-700">{title}</p>
         {description && (
-          <p className="text-sm text-text-muted leading-5">{description}</p>
+          <p className="text-sm text-ink-muted leading-5 max-w-[60ch]">{description}</p>
         )}
       </div>
-      {/* Action — visually separated from the text */}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

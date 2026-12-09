@@ -6,10 +6,13 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        'peer h-4 w-4 shrink-0 rounded border border-border bg-surface',
-        'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2',
+        'peer h-4 w-4 shrink-0 rounded-[var(--radius-sm)]',
+        'border border-border-input bg-raise',
+        'transition-colors duration-[var(--duration-fast)]',
+        'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        'data-[state=checked]:bg-ink data-[state=checked]:border-ink data-[state=checked]:text-ink-contrast',
+        // Checked — navy-700 fill (orange is for primary CTA only)
+        'data-[state=checked]:bg-navy-700 data-[state=checked]:border-navy-700 data-[state=checked]:text-on-navy',
         className,
       )}
       {...props}

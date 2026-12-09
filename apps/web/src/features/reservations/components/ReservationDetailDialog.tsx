@@ -3,6 +3,7 @@ import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -10,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { DetailRow, SectionHeading } from '@/components/ui/detail-list';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReservationStatusBadge } from '@/components/domain/ReservationStatusBadge';
 import { StatusTimeline, type TimelineEvent } from '@/components/domain/StatusTimeline';
@@ -33,7 +35,7 @@ export function ReservationDetailDialog({
   open,
   onOpenChange,
 }: ReservationDetailDialogProps) {
-  const { copied, copy } = useCopyToClipboard();
+  const { copied, copy } = useCopyToClipboard(1500);
 
   const { data: historyData, isLoading: historyLoading } = useReservationHistory(
     open && reservation ? reservation.id : '',
@@ -82,13 +84,13 @@ export function ReservationDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent scrollable>
         <DialogHeader>
-          <div className="flex items-center gap-2 pr-6">
+          <div className="flex items-center gap-2">
             <ReservationStatusBadge status={reservation.status} />
-            <span className="text-xs font-mono text-text-muted">#{refCode}</span>
+            <span className="text-xs font-mono text-text-tertiary">#{refCode}</span>
           </div>
-          <DialogTitle className="mt-1.5">
+          <DialogTitle className="mt-1">
             {deal?.title ?? 'Reservation details'}
           </DialogTitle>
           <DialogDescription>
@@ -96,14 +98,14 @@ export function ReservationDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-5">
-          {/* Reference ID */}
-          <div className="rounded-lg border border-border bg-surface-subtle/60 px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <DialogBody>
+          {/* Reference ID well */}
+          <div className="rounded-[10px] border border-divider bg-well px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] uppercase tracking-wide text-text-subtle">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
                 Reference ID
               </p>
-              <p className="text-xs font-mono text-text truncate mt-0.5">
+              <p className="font-mono text-[13px] text-text-strong break-all mt-0.5">
                 {reservation.id}
               </p>
             </div>
@@ -111,83 +113,76 @@ export function ReservationDetailDialog({
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => void handleCopyId()}
-              className="shrink-0 gap-1.5"
+              onClick={handleCopyId}
+              className="shrink-0 gap-1.5 border-[var(--copy-btn-border)]"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-success" />
-                  Copied
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copied</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Copy
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy</span>
                 </>
               )}
+              <span className="sr-only" aria-live="polite">
+                {copied ? 'Reference ID copied to clipboard' : ''}
+              </span>
             </Button>
           </div>
 
           {/* Pricing & quantity breakdown */}
-          <div>
-            <h3 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2">
-              Summary
-            </h3>
-            <dl className="divide-y divide-border/70 border-y border-border/70 text-[13px] tabular">
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Quantity</dt>
-                <dd className="font-medium text-text">
-                  {reservation.quantity}{' '}
-                  {reservation.quantity === 1 ? 'unit' : 'units'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Unit price</dt>
-                <dd className="font-medium text-text">
-                  {formatMoney(reservation.unitPrice)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text font-medium">Total</dt>
-                <dd className="font-semibold text-text">
+          <section className="mt-7">
+            <SectionHeading>Summary</SectionHeading>
+            <dl className="tabular">
+              <DetailRow
+                label="Quantity"
+                value={`${reservation.quantity} ${reservation.quantity === 1 ? 'unit' : 'units'}`}
+                tabular
+              />
+              <DetailRow
+                label="Unit price"
+                value={formatMoney(reservation.unitPrice)}
+                tabular
+                last
+              />
+              <div className="grid grid-cols-[auto_1fr] items-baseline gap-4 border-t border-rule-strong pt-3.5 pb-1">
+                <dt className="text-sm font-semibold text-text-strong">Total</dt>
+                <dd className="text-lg font-bold text-text-strong text-right tabular-nums">
                   {formatMoney(total)}
                 </dd>
               </div>
             </dl>
-          </div>
+          </section>
 
           {/* Timestamps */}
-          <div>
-            <h3 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2">
-              Timestamps
-            </h3>
-            <dl className="divide-y divide-border/70 border-y border-border/70 text-[13px] tabular">
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Reserved</dt>
-                <dd className="text-text text-right">
-                  {formatReservationDateTime(reservation.createdAt)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Hold expires</dt>
-                <dd className="text-text text-right">
-                  {formatReservationDateTime(reservation.expiresAt)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Last updated</dt>
-                <dd className="text-text text-right">
-                  {formatReservationDateTime(reservation.updatedAt)}
-                </dd>
-              </div>
+          <section className="mt-7">
+            <SectionHeading>Timestamps</SectionHeading>
+            <dl className="tabular">
+              <DetailRow
+                label="Reserved"
+                value={formatReservationDateTime(reservation.createdAt)}
+                tabular
+              />
+              <DetailRow
+                label="Hold expires"
+                value={formatReservationDateTime(reservation.expiresAt)}
+                tabular
+              />
+              <DetailRow
+                label="Last updated"
+                value={formatReservationDateTime(reservation.updatedAt)}
+                tabular
+                last
+              />
             </dl>
-          </div>
+          </section>
 
           {/* History timeline */}
-          <div>
-            <h3 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2.5">
-              Activity
-            </h3>
+          <section className="mt-7">
+            <SectionHeading className="mb-3">Activity</SectionHeading>
             {historyLoading ? (
               <div className="flex flex-col gap-2">
                 <Skeleton className="h-4 w-48" />
@@ -196,10 +191,10 @@ export function ReservationDetailDialog({
             ) : (
               <StatusTimeline events={events} />
             )}
-          </div>
-        </div>
+          </section>
+        </DialogBody>
 
-        <DialogFooter className="gap-2">
+        <DialogFooter>
           {dealAvailable && (
             <Link
               to={`/deals/${deal!.id}`}
@@ -207,12 +202,12 @@ export function ReservationDetailDialog({
               onClick={() => onOpenChange(false)}
             >
               View deal
-              <ExternalLink className="h-3.5 w-3.5 ml-1.5" />
+              <ExternalLink className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
             </Link>
           )}
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             size="sm"
             onClick={() => onOpenChange(false)}
           >

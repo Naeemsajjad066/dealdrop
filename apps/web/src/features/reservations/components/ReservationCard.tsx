@@ -43,10 +43,10 @@ export function ReservationCard({ reservation }: ReservationCardProps) {
   const isDimmed    = isExpired || isCancelled;
 
   return (
-    <article className="rounded-lg border border-border bg-surface overflow-hidden flex flex-col">
+    <article className="rounded-[var(--radius-lg)] border border-divider bg-surface overflow-hidden flex flex-col">
 
       {/* ── Full-width image — 16:9, same pattern as DealCard ─────────── */}
-      <div className="w-full aspect-video bg-surface-subtle overflow-hidden rounded-t-lg">
+      <div className="w-full aspect-video bg-bg-sunken overflow-hidden rounded-t-[var(--radius-lg)]">
         {deal?.imageUrl ? (
           <img
             src={deal.imageUrl}
@@ -57,7 +57,7 @@ export function ReservationCard({ reservation }: ReservationCardProps) {
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <span className="text-xs text-text-subtle">No image</span>
+            <span className="text-xs text-ink-muted">No image</span>
           </div>
         )}
       </div>
@@ -68,17 +68,17 @@ export function ReservationCard({ reservation }: ReservationCardProps) {
         {/* Status badge + title */}
         <div className="flex flex-col gap-1.5">
           <ReservationStatusBadge status={reservation.status} className="self-start" />
-          <p className="text-sm font-semibold text-text leading-snug line-clamp-2">
+          <p className="text-sm font-semibold text-navy-700 leading-snug line-clamp-2">
             {deal?.title ?? 'Deal'}
           </p>
         </div>
 
         {/* Price block */}
         <div className="flex flex-col gap-0.5">
-          <p className="text-base font-semibold text-text tabular">
+          <p className="text-base font-semibold text-navy-900 tabular">
             {formatMoney(total)}
           </p>
-          <p className="text-xs text-text-muted tabular">
+          <p className="text-xs text-ink-muted tabular">
             {reservation.quantity} {reservation.quantity === 1 ? 'unit' : 'units'} × {formatMoney(reservation.unitPrice)}
           </p>
         </div>
@@ -93,20 +93,20 @@ export function ReservationCard({ reservation }: ReservationCardProps) {
 
         {/* Processing indicator */}
         {isPending && (
-          <div className="rounded-md bg-accent-subtle border border-accent/20 px-3 py-2 flex items-center gap-2">
+          <div className="rounded-[var(--radius-md)] bg-accent-tint border border-accent/20 px-3 py-2 flex items-center gap-2">
             <span
               className="inline-block w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin shrink-0"
               aria-hidden="true"
             />
             <div className="min-w-0">
-              <p className="text-xs font-medium text-accent">Processing payment</p>
-              <p className="text-xs text-text-muted">This can take up to a minute.</p>
+              <p className="text-xs font-medium text-accent-ink">Processing payment</p>
+              <p className="text-xs text-ink-muted">This can take up to a minute.</p>
             </div>
           </div>
         )}
 
         {/* Footer — pushes to bottom, separator, actions + meta */}
-        <div className="mt-auto pt-3 border-t border-border flex items-center justify-between gap-2">
+        <div className="mt-auto pt-3 border-t border-divider flex items-center justify-between gap-2">
           {/* Actions */}
           <div className="flex items-center gap-1.5">
             {isHeld && (
@@ -150,10 +150,10 @@ export function ReservationCard({ reservation }: ReservationCardProps) {
 
           {/* Ref + date meta — right side */}
           <div className="flex flex-col items-end gap-0.5 shrink-0">
-            <span className="text-[11px] font-mono text-text-subtle">
+            <span className="text-[11px] font-mono text-ink-muted">
               {reservation.id.slice(0, 8).toUpperCase()}
             </span>
-            <span className="text-[11px] text-text-subtle">
+            <span className="text-[11px] text-ink-muted opacity-70">
               {new Date(reservation.createdAt).toLocaleDateString()}
             </span>
           </div>

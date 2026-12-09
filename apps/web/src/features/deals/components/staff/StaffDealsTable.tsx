@@ -54,55 +54,52 @@ export function StaffDealsTable({
                 src={deal.imageUrl}
                 alt=""
                 aria-hidden="true"
-                className="w-10 h-10 rounded-md border border-border object-cover shrink-0 bg-surface-subtle"
+                className="w-11 h-11 rounded-[8px] border border-divider object-cover shrink-0 bg-bg-sunken"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).style.display = 'none';
                 }}
               />
             ) : (
-              <div className="w-10 h-10 rounded-md border border-border bg-surface-subtle shrink-0" />
+              <div className="w-11 h-11 rounded-[8px] border border-divider bg-bg-sunken shrink-0" />
             )}
             <div className="min-w-0 flex flex-col gap-0.5">
               <span
-                className="truncate font-medium text-text text-sm leading-tight"
+                className="truncate font-medium text-navy-900 text-sm leading-tight"
                 title={deal.title}
               >
                 {deal.title}
               </span>
-              <span className="text-[11px] font-mono text-text-subtle leading-tight">
+              <span className="text-[11px] font-mono text-ink-muted leading-tight">
                 #{getShortDealId(deal.id)}
               </span>
             </div>
           </div>
         ),
-        className: 'max-w-[260px] h-[68px]',
+        className: 'max-w-[260px]',
       },
       {
         key: 'status',
         header: 'Status',
         cell: (deal) => <DealStatusBadge status={deal.status} />,
-        className: 'h-[68px] whitespace-nowrap',
+        className: 'whitespace-nowrap',
       },
       {
         key: 'stock',
         header: 'Stock',
         sortKey: 'stock',
         cell: (deal) => <StockCell deal={deal} />,
-        className: 'h-[68px]',
       },
       {
         key: 'price',
         header: 'Price',
         sortKey: 'price',
         cell: (deal) => <PriceCell deal={deal} />,
-        className: 'h-[68px]',
       },
       {
         key: 'schedule',
         header: 'Schedule',
         sortKey: 'schedule',
         cell: (deal) => <ScheduleCell deal={deal} />,
-        className: 'h-[68px]',
       },
       ...(!hideOwner
         ? [
@@ -110,11 +107,10 @@ export function StaffDealsTable({
               key: 'owner',
               header: 'Owner',
               cell: (deal: Deal) => (
-                <span className="text-xs text-text-muted truncate block max-w-[130px]">
+                <span className="text-xs text-ink-muted truncate block max-w-[130px]">
                   {deal.owner?.name ?? `${deal.ownerId.slice(0, 8)}…`}
                 </span>
               ),
-              className: 'h-[68px]',
             },
           ]
         : []),
@@ -133,7 +129,7 @@ export function StaffDealsTable({
             />
           </div>
         ),
-        className: 'w-12 h-[68px]',
+        className: 'w-12',
       },
     ],
     [hideOwner, user],
@@ -162,7 +158,7 @@ export function StaffDealsTable({
         {loading ? (
           <StaffDealMobileSkeleton />
         ) : deals.length === 0 ? (
-          <div className="rounded-lg border border-border bg-surface px-4">
+          <div className="rounded-[var(--radius-lg)] border border-divider bg-surface px-4">
             <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
           </div>
         ) : (

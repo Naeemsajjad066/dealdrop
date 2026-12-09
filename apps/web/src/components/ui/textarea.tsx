@@ -10,15 +10,23 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     <textarea
       ref={ref}
       className={cn(
-        'flex min-h-[80px] w-full rounded-md border bg-surface px-3 py-2 text-sm text-text',
-        'shadow-[0_1px_2px_rgb(0_0_0/0.06)]',
-        'placeholder:text-text-subtle resize-y',
-        'transition-colors',
-        'focus-visible:outline-2 focus-visible:outline-offset-0',
+        // Structure
+        'flex min-h-[80px] w-full px-3 py-2 text-sm',
+        'rounded-[var(--radius-md)] border',
+        // Colors — surface-raise bg, navy-900 text, ink-muted placeholder
+        'bg-raise text-navy-900 placeholder:text-ink-muted',
+        // No hard-coded shadow — rely on border + surface-raise lift
+        'resize-y',
+        // Transition
+        'transition-colors duration-[var(--duration-fast)]',
+        // Focus ring via box-shadow token
+        'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
+        // Disabled
         'disabled:cursor-not-allowed disabled:opacity-50',
+        // State-dependent border
         error
-          ? 'border-danger focus-visible:outline-danger'
-          : 'border-border-strong/80 hover:border-border-strong focus-visible:outline-accent',
+          ? 'border-danger focus-visible:border-danger'
+          : 'border-border-input hover:border-navy-700 focus-visible:border-accent',
         className,
       )}
       {...props}

@@ -28,7 +28,7 @@ export function DealFormField({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-text">
+      <label htmlFor={id} className="text-sm font-medium text-navy-700">
         {label}
         {required && (
           <span className="text-danger ml-0.5" aria-hidden="true">
@@ -53,15 +53,15 @@ interface SectionProps {
 }
 
 const CARD_BASE =
-  'rounded-xl border border-border bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.05)] p-4 sm:p-5 flex flex-col';
+  'rounded-[var(--radius-lg)] border border-divider bg-surface shadow-[var(--shadow-xs)] p-4 sm:p-5 flex flex-col';
 
 function SectionHeading({ layout, children }: { layout: DealFormLayout; children: string }) {
   return (
     <h2
       className={
         layout === 'two-column'
-          ? 'text-xs font-semibold text-text-muted uppercase tracking-wider'
-          : 'text-sm font-semibold text-text uppercase tracking-wide'
+          ? 'text-xs font-semibold text-ink-muted uppercase tracking-widest'
+          : 'text-sm font-semibold text-navy-700 uppercase tracking-wide'
       }
     >
       {children}
@@ -313,7 +313,7 @@ export function InventorySection({
       </div>
 
       {isTwoCol && (
-        <p id="holdMinutes-helper" className="text-xs text-text-muted">
+        <p id="holdMinutes-helper" className="text-xs text-ink-muted">
           How long a customer has to complete payment after reserving.
         </p>
       )}
@@ -332,7 +332,7 @@ export function InventorySection({
           error={errors.holdMinutes?.message}
         >
           <Input id="holdMinutes" type="number" min={1} error={!!errors.holdMinutes} {...register('holdMinutes')} />
-          <p className="text-xs text-text-muted mt-1">
+          <p className="text-xs text-ink-muted mt-1">
             How long a customer has to complete payment after reserving.
           </p>
         </DealFormField>

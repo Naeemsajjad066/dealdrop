@@ -33,7 +33,7 @@ function TwoColumnLayout({ left, right }: { left: ReactNode; right: ReactNode })
     <div className="flex flex-col-reverse lg:flex-row gap-8 lg:gap-12">
       <div className="flex-[7] min-w-0">{left}</div>
       <div className="flex-[5]">
-        <div className="rounded-xl border border-border bg-surface p-6">{right}</div>
+        <div className="rounded-[var(--radius-lg)] border border-divider bg-surface p-6">{right}</div>
       </div>
     </div>
   );

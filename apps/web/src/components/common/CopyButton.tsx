@@ -43,9 +43,9 @@ export function CopyButton({
       type="button"
       onClick={handleClick}
       className={cn(
-        'inline-flex items-center gap-1 px-1.5 py-1 -mx-1.5 rounded font-mono text-xs text-text-muted',
-        'hover:text-text hover:bg-surface-subtle transition-colors motion-reduce:transition-none',
-        'focus-visible:outline-2 focus-visible:outline-accent cursor-pointer',
+        'inline-flex items-center justify-center gap-1.5 h-8 min-w-[32px] px-2 -mx-2 rounded-[var(--radius-sm)] font-mono text-[13px] text-ink-body',
+        'hover:text-text-strong hover:bg-navy-100 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none',
+        'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] cursor-pointer',
         className,
       )}
       aria-label={ariaLabel ?? `Copy ${label ?? value}`}
@@ -54,14 +54,17 @@ export function CopyButton({
       <span>{label ?? value}</span>
       {copied ? (
         <>
-          <Check className="h-3 w-3 text-success shrink-0" aria-hidden="true" />
+          <Check className="h-3.5 w-3.5 text-success shrink-0" aria-hidden="true" />
           {showCopiedText && (
-            <span className="font-sans text-[11px] text-success font-medium">Copied</span>
+            <span className="font-sans text-xs text-success font-medium">Copied</span>
           )}
         </>
       ) : (
-        <Copy className="h-3 w-3 opacity-60 shrink-0" aria-hidden="true" />
+        <Copy className="h-3.5 w-3.5 opacity-60 shrink-0" aria-hidden="true" />
       )}
+      <span className="sr-only" aria-live="polite">
+        {copied ? 'Copied to clipboard' : ''}
+      </span>
     </button>
   );
 }

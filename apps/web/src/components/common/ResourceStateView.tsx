@@ -34,14 +34,25 @@ export function ResourceStateView({
       )}
     >
       {code && (
-        <p className={cn('text-xs font-medium text-text-muted uppercase tracking-wide', fullPage ? 'mb-3' : 'mb-1')}>
+        <p
+          className={cn(
+            'text-xs font-semibold text-ink-muted uppercase tracking-widest',
+            fullPage ? 'mb-3' : 'mb-1',
+          )}
+        >
           {code}
         </p>
       )}
-      <h1 className={cn(fullPage ? 'text-2xl font-semibold text-text mb-2' : 'text-sm font-medium text-text')}>
+      <h1
+        className={cn(
+          fullPage
+            ? 'text-2xl font-semibold text-navy-700 mb-2'
+            : 'text-sm font-semibold text-navy-700',
+        )}
+      >
         {title}
       </h1>
-      <p className={cn('text-sm text-text-muted', fullPage && 'mb-6')}>{description}</p>
+      <p className={cn('text-sm text-ink-muted leading-5', fullPage && 'mb-6')}>{description}</p>
       <Link
         to={actionTo}
         className={buttonVariants({

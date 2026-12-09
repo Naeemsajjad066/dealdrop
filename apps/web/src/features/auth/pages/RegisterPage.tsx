@@ -20,12 +20,12 @@ export function RegisterPage() {
     <AuthLayout>
       <form onSubmit={submitHandler} noValidate className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-semibold text-text leading-[30px] tracking-[-0.01em]">
+          <h1 className="text-2xl font-semibold text-navy-700 leading-[1.2] tracking-[-0.02em]">
             Create account
           </h1>
-          <p className="mt-1 text-sm text-text-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             Already have an account?{' '}
-            <Link to={ROUTES.LOGIN} className="text-accent hover:underline">
+            <Link to={ROUTES.LOGIN} className="text-accent-ink hover:underline">
               Sign in
             </Link>
           </p>

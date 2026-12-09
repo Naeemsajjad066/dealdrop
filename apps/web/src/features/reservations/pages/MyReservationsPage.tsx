@@ -75,7 +75,7 @@ export function MyReservationsPage() {
           <div
             role="group"
             aria-label="Sort reservations"
-            className="inline-flex items-center rounded-md border border-border bg-surface p-0.5 shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center rounded-[var(--radius-md)] border border-divider bg-surface p-0.5 shrink-0 self-start sm:self-auto"
           >
             {MY_RESERVATIONS_SORT_OPTIONS.map((opt) => {
               const active = sort === opt.value;
@@ -86,11 +86,12 @@ export function MyReservationsPage() {
                   onClick={() => updateParams({ sort: opt.value })}
                   aria-pressed={active}
                   className={cn(
-                    'px-3 h-8 min-h-[40px] sm:min-h-0 rounded text-xs font-medium transition-colors cursor-pointer',
-                    'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2',
+                    'px-3 h-8 min-h-[40px] sm:min-h-0 rounded-[var(--radius-sm)] text-xs font-medium',
+                    'transition-colors duration-[var(--duration-fast)] cursor-pointer',
+                    'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
                     active
-                      ? 'bg-ink text-ink-contrast'
-                      : 'text-text-muted hover:text-text',
+                      ? 'bg-navy-700 text-bg'
+                      : 'text-ink-muted hover:text-navy-700',
                   )}
                 >
                   {opt.label}
@@ -114,15 +115,15 @@ export function MyReservationsPage() {
       )}
 
       {!isLoading && !isError && filtered.length === 0 && hasSearch && (
-        <div className="rounded-xl border border-border bg-surface px-6 py-12 flex flex-col items-center text-center">
+        <div className="rounded-[var(--radius-lg)] border border-divider bg-surface px-6 py-12 flex flex-col items-center text-center">
           <div
-            className="w-10 h-10 rounded-lg bg-surface-subtle border border-border/80 flex items-center justify-center text-text-muted mb-3"
+            className="w-10 h-10 rounded-[var(--radius-md)] bg-bg-sunken border border-divider flex items-center justify-center text-ink-muted mb-3"
             aria-hidden="true"
           >
             <Search className="h-4 w-4" />
           </div>
-          <h2 className="text-base font-semibold text-text">No matching reservations</h2>
-          <p className="mt-1 text-sm text-text-muted max-w-md">
+          <h2 className="text-base font-semibold text-navy-700">No matching reservations</h2>
+          <p className="mt-1 text-sm text-ink-muted max-w-md">
             No reservations matched &ldquo;{query.trim()}&rdquo; in this tab.
           </p>
           <Button
@@ -138,15 +139,15 @@ export function MyReservationsPage() {
       )}
 
       {!isLoading && !isError && filtered.length === 0 && !hasSearch && (
-        <div className="rounded-xl border border-border bg-surface px-6 py-12 flex flex-col items-center text-center">
+        <div className="rounded-[var(--radius-lg)] border border-divider bg-surface px-6 py-12 flex flex-col items-center text-center">
           <div
-            className="w-10 h-10 rounded-lg bg-surface-subtle border border-border/80 flex items-center justify-center text-text-muted mb-3"
+            className="w-10 h-10 rounded-[var(--radius-md)] bg-bg-sunken border border-divider flex items-center justify-center text-ink-muted mb-3"
             aria-hidden="true"
           >
             <CalendarX2 className="h-4 w-4" />
           </div>
-          <h2 className="text-base font-semibold text-text">{emptyCopy.title}</h2>
-          <p className="mt-1 text-sm text-text-muted max-w-md">{emptyCopy.description}</p>
+          <h2 className="text-base font-semibold text-navy-700">{emptyCopy.title}</h2>
+          <p className="mt-1 text-sm text-ink-muted max-w-md">{emptyCopy.description}</p>
           {emptyCopy.cta === 'browse' ? (
             <Link
               to={ROUTES.HOME}
@@ -175,7 +176,7 @@ export function MyReservationsPage() {
         <div className="flex flex-col gap-6">
           {monthGroups.map((group) => (
             <section key={group.key} aria-label={group.label} className="flex flex-col gap-2.5">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-text-muted px-0.5">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-ink-muted px-0.5">
                 {group.label}
               </h2>
               <div className="flex flex-col gap-2.5">
@@ -193,7 +194,7 @@ export function MyReservationsPage() {
 
           {hasMore && (
             <div className="flex flex-col items-center gap-2 pt-2">
-              <p className="text-xs text-text-muted tabular">
+              <p className="text-xs text-ink-muted tabular">
                 Showing {visible.length} of {filtered.length} reservations
               </p>
               <Button

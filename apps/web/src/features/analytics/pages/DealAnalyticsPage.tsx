@@ -79,13 +79,13 @@ function AnalyticsContent({ dealId }: { dealId: string }) {
       />
 
       {analytics && (
-        <p className="text-xs text-text-subtle">
+        <p className="text-xs text-ink-muted">
           Showing data from{' '}
-          <span className="text-text-muted">
+          <span className="text-navy-700 font-medium">
             {new Date(analytics.period.from).toLocaleString()}
           </span>{' '}
           to{' '}
-          <span className="text-text-muted">
+          <span className="text-navy-700 font-medium">
             {new Date(analytics.period.to).toLocaleString()}
           </span>
         </p>

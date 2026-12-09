@@ -27,29 +27,29 @@ export function DealListPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* Masthead */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-border">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-divider">
         <div className="flex flex-col gap-1 min-w-0">
-          <h1 className="text-2xl sm:text-[28px] font-semibold text-text leading-tight tracking-[-0.02em]">
+          <h1 className="text-2xl sm:text-[28px] font-semibold text-[var(--dialog-title)] leading-tight tracking-[-0.02em]">
             Deals
           </h1>
-          <p className="text-sm text-text-muted leading-5">
+          <p className="text-sm text-ink-muted leading-5">
             Limited-stock offers. Prices and stock update live.
           </p>
         </div>
 
         {!isLoading && !isError && (
-          <div className="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-md bg-surface border border-border text-xs text-text-muted tabular shrink-0">
+          <div className="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-[var(--radius-md)] bg-surface border border-divider text-xs text-ink-muted tabular shrink-0">
             <span
               className={
                 liveCount > 0
                   ? 'w-1.5 h-1.5 rounded-full bg-success animate-pulse'
-                  : 'w-1.5 h-1.5 rounded-full bg-text-subtle'
+                  : 'w-1.5 h-1.5 rounded-full bg-ink-muted opacity-40'
               }
               aria-hidden="true"
             />
             {liveCount > 0 ? (
               <span>
-                <span className="font-medium text-text">{liveCount}</span> live now
+                <span className="font-medium text-text-strong">{liveCount}</span> live now
               </span>
             ) : (
               <span>Live sync active</span>
@@ -63,7 +63,7 @@ export function DealListPage() {
         <DealFilters value={filter} onChange={handleFilterChange} />
 
         {!isLoading && !isError && (
-          <p className="text-xs text-text-muted tabular shrink-0">
+          <p className="text-xs text-ink-muted tabular shrink-0">
             {deals.length} {deals.length === 1 ? 'offer' : 'offers'}
           </p>
         )}
@@ -86,7 +86,7 @@ export function DealListPage() {
 
             {hasMore && (
               <div className="flex flex-col items-center gap-2">
-                <p className="text-xs text-text-muted tabular">
+                <p className="text-xs text-ink-muted tabular">
                   Showing {visibleDeals.length} of {deals.length} offers
                 </p>
                 <Button

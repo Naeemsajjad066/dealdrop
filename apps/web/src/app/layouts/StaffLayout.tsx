@@ -37,7 +37,10 @@ function StaffNavLinks({
   onNavigate?: () => void;
 }) {
   return (
-    <nav className="flex-1 overflow-y-auto p-3 flex flex-col gap-1" aria-label="Staff navigation">
+    <nav
+      className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-0.5"
+      aria-label="Staff navigation"
+    >
       {items.map((item) => (
         <NavLink
           key={item.to}
@@ -45,11 +48,14 @@ function StaffNavLinks({
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              'flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm transition-colors border-l-2',
-              'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2',
+              'relative overflow-hidden flex items-center gap-2.5 px-3 py-2.5',
+              'rounded-[var(--radius-md)] text-sm no-underline hover:no-underline',
+              'transition-colors duration-[var(--duration-fast)]',
+              'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
               isActive
-                ? 'bg-surface-subtle text-text font-medium border-ink'
-                : 'text-text-muted hover:bg-surface-subtle hover:text-text border-transparent',
+                // Active — surface-raise/navy-600 bg, gypsum text & icon, weight 600, straight 3px orange left bar
+                ? 'bg-sidebar-hover text-on-navy font-semibold before:content-[""] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px] before:bg-accent'
+                : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-on-navy',
             )
           }
         >
@@ -61,23 +67,30 @@ function StaffNavLinks({
   );
 }
 
-function StaffSidebarFooter({ user, onLogout }: { user: User | null | undefined; onLogout: () => void }) {
+function StaffSidebarFooter({
+  user,
+  onLogout,
+}: {
+  user: User | null | undefined;
+  onLogout: () => void;
+}) {
   return (
-    <div className="shrink-0 border-t border-border p-3 flex items-center justify-between gap-2 bg-surface">
+    // Footer shares sidebar background with 1px divider top border
+    <div className="shrink-0 border-t border-sidebar-border px-3 py-3 flex items-center justify-between gap-2">
       {user && (
-        <div className="min-w-0 flex flex-col">
-          <span className="text-sm font-medium text-text truncate">{user.name}</span>
-          <span className="text-xs text-text-subtle truncate">{ROLE_LABELS[user.role]}</span>
+        <div className="min-w-0 flex flex-col gap-0.5">
+          <span className="text-sm font-medium text-on-navy truncate">{user.name}</span>
+          <span className="text-xs text-sidebar-muted truncate">{ROLE_LABELS[user.role]}</span>
         </div>
       )}
 
       <div className="flex items-center gap-0.5 shrink-0">
-        <ThemeToggle />
+        <ThemeToggle className="h-8 w-8 p-0 text-sidebar-muted hover:text-on-navy hover:bg-sidebar-hover border-transparent focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" />
         <Button
           variant="ghost"
           size="sm"
           onClick={onLogout}
-          className="h-8 w-8 p-0 text-text-muted hover:text-text"
+          className="h-8 w-8 p-0 text-sidebar-muted hover:text-on-navy hover:bg-sidebar-hover border-transparent focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
           aria-label="Sign out"
           title="Sign out"
         >
@@ -102,10 +115,12 @@ export function StaffLayout({ children }: StaffLayoutProps) {
     logout.mutate(undefined);
   }
 
+  // Close drawer on route change
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
 
+  // Focus management and keyboard trap for mobile drawer
   useEffect(() => {
     if (drawerOpen) {
       wasOpenRef.current = true;
@@ -132,12 +147,14 @@ export function StaffLayout({ children }: StaffLayoutProps) {
 
   return (
     <div className="h-screen overflow-hidden bg-bg flex flex-col lg:flex-row">
-      <header className="lg:hidden sticky top-0 z-30 h-14 bg-surface border-b border-border px-4 flex items-center gap-3 shrink-0">
+
+      {/* ── Mobile top bar ─────────────────────────────────────── */}
+      <header className="lg:hidden sticky top-0 z-30 h-14 bg-sidebar-bg border-b border-sidebar-border px-4 flex items-center gap-3 shrink-0">
         <Button
           ref={menuButtonRef}
           variant="ghost"
           size="sm"
-          className="h-9 w-9 p-0 shrink-0"
+          className="h-9 w-9 p-0 shrink-0 text-sidebar-muted hover:text-on-navy hover:bg-sidebar-hover border-transparent"
           onClick={() => setDrawerOpen(true)}
           aria-label="Open navigation menu"
           aria-expanded={drawerOpen}
@@ -148,24 +165,26 @@ export function StaffLayout({ children }: StaffLayoutProps) {
 
         <Link
           to={ROUTES.STAFF_DEALS}
-          className="shrink-0 hover:opacity-80 transition-opacity"
+          className="shrink-0 no-underline hover:no-underline hover:opacity-80 transition-opacity duration-[var(--duration-fast)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] rounded"
           aria-label="DealDrop portal home"
         >
-          <Logo size="sm" />
+          <Logo size="sm" onDark />
         </Link>
       </header>
 
+      {/* ── Desktop sidebar ────────────────────────────────────── */}
       <aside
-        className="hidden lg:flex flex-col w-[240px] shrink-0 h-screen border-r border-border bg-surface"
+        className="hidden lg:flex flex-col w-[256px] shrink-0 h-screen bg-sidebar-bg border-r border-sidebar-border"
         aria-label="Portal sidebar"
       >
-        <div className="h-14 px-4 flex items-center border-b border-border shrink-0">
+        {/* Sidebar header */}
+        <div className="h-14 px-4 flex items-center border-b border-sidebar-border shrink-0">
           <Link
             to={ROUTES.STAFF_DEALS}
-            className="shrink-0 hover:opacity-80 transition-opacity focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 rounded"
+            className="shrink-0 no-underline hover:no-underline hover:opacity-80 transition-opacity duration-[var(--duration-fast)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] rounded"
             aria-label="DealDrop portal home"
           >
-            <Logo size="md" />
+            <Logo size="md" onDark />
           </Link>
         </div>
 
@@ -173,34 +192,38 @@ export function StaffLayout({ children }: StaffLayoutProps) {
         <StaffSidebarFooter user={user} onLogout={handleLogout} />
       </aside>
 
+      {/* ── Mobile drawer ──────────────────────────────────────── */}
       {drawerOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
+          {/* Navy scrim — not raw black */}
           <div
-            className="fixed inset-0 bg-black/40"
+            className="fixed inset-0 bg-[var(--scrim)]"
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
+
           <aside
             id="staff-mobile-drawer"
             role="dialog"
             aria-modal="true"
             aria-label="Staff navigation"
-            className="fixed inset-y-0 left-0 z-50 w-[256px] max-w-[85vw] bg-surface border-r border-border flex flex-col shadow-[var(--shadow-float)]"
+            className="fixed inset-y-0 left-0 z-50 w-[256px] max-w-[85vw] bg-sidebar-bg border-r border-sidebar-border flex flex-col"
+            style={{ boxShadow: 'var(--shadow-modal)' }}
           >
-            <div className="h-14 px-4 flex items-center justify-between border-b border-border shrink-0">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-sidebar-border shrink-0">
               <Link
                 to={ROUTES.STAFF_DEALS}
                 onClick={() => setDrawerOpen(false)}
-                className="shrink-0 hover:opacity-80 transition-opacity"
+                className="shrink-0 no-underline hover:no-underline hover:opacity-80 transition-opacity duration-[var(--duration-fast)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] rounded"
                 aria-label="DealDrop portal home"
               >
-                <Logo size="md" />
+                <Logo size="md" onDark />
               </Link>
               <Button
                 ref={closeButtonRef}
                 variant="ghost"
                 size="sm"
-                className="h-9 w-9 p-0 text-text-muted hover:text-text"
+                className="h-9 w-9 p-0 text-sidebar-muted hover:text-on-navy hover:bg-sidebar-hover border-transparent"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation menu"
               >
@@ -214,7 +237,8 @@ export function StaffLayout({ children }: StaffLayoutProps) {
         </div>
       )}
 
-      <main className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
+      {/* ── Main content area ──────────────────────────────────── */}
+      <main className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
         <div className="max-w-6xl mx-auto">{children ?? <Outlet />}</div>
       </main>
     </div>

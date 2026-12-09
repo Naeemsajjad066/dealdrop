@@ -40,7 +40,7 @@ export function PaginationBar({
         className,
       )}
     >
-      <p className="text-xs text-text-muted tabular">
+      <p className="text-xs text-ink-muted tabular">
         {showPrefix ? 'Showing ' : ''}
         {startIdx}–{endIdx} of {totalItems}
         {itemLabel ? ` ${itemLabel}` : ''}
@@ -59,7 +59,7 @@ export function PaginationBar({
             <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Previous
           </Button>
-          <span className="text-xs text-text-muted tabular px-1">
+          <span className="text-xs text-ink-muted tabular px-1">
             Page {page} of {totalPages}
           </span>
           <Button

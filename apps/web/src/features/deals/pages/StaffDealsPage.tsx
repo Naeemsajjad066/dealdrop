@@ -129,7 +129,7 @@ export function StaffDealsPage() {
           <div
             role="group"
             aria-label="Filter by deal ownership"
-            className="inline-flex items-center rounded-md border border-border bg-surface p-0.5 shrink-0"
+            className="inline-flex items-center rounded-[var(--radius-md)] border border-divider bg-surface p-0.5 shrink-0"
           >
             {OWNER_OPTIONS.map((opt) => {
               const active = owner === opt.value;
@@ -140,11 +140,12 @@ export function StaffDealsPage() {
                   onClick={() => updateParams({ owner: opt.value, page: 1 })}
                   aria-pressed={active}
                   className={cn(
-                    'px-3 h-8 rounded text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
-                    'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2',
+                    'px-3 h-8 rounded-[var(--radius-sm)] text-xs font-medium',
+                    'transition-colors duration-[var(--duration-fast)] cursor-pointer whitespace-nowrap',
+                    'focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
                     active
-                      ? 'bg-surface-subtle text-text font-semibold'
-                      : 'text-text-muted hover:text-text',
+                      ? 'bg-navy-700 text-on-navy font-semibold'
+                      : 'text-ink-muted hover:text-text-strong',
                   )}
                 >
                   {opt.label}

@@ -35,19 +35,20 @@ function Money({ amount, originalAmount, className, size = 'md' }: MoneyProps) {
 
   return (
     <span className={cn('inline-flex items-baseline gap-2 tabular', className)}>
-      {/* Main price */}
-      <span className={cn('text-text', priceClass)}>{formatMoney(amount)}</span>
+      {/* Main price — navy-900 for the key number */}
+      <span className={cn('text-navy-900', priceClass)}>{formatMoney(amount)}</span>
 
-      {/* Struck original + discount badge — clustered together */}
       {hasDiscount && (
         <span className="inline-flex items-baseline gap-1.5">
-          <span className={cn('text-text-subtle line-through', strikeClass)}>
+          {/* Strike-through original — ink-muted, clearly subordinate */}
+          <span className={cn('text-ink-muted line-through', strikeClass)}>
             {formatMoney(originalAmount!)}
           </span>
           {pct > 0 && (
+            // Discount badge — accent-tint bg, accent-ink text (passes AA)
             <span
               className={cn(
-                'inline-flex items-center px-1.5 py-px rounded bg-accent-subtle text-accent',
+                'inline-flex items-center px-1.5 py-px rounded-[var(--radius-sm)] bg-accent-tint text-accent-ink',
                 discountTextClass,
               )}
             >

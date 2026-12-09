@@ -62,7 +62,7 @@ export function DealFilterPicker({
       ) : isError ? (
         <ErrorState error={error} onRetry={onRetry} className="py-8" />
       ) : deals.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface px-4">
+        <div className="rounded-[12px] border border-divider bg-surface px-4">
           <EmptyState
             title={query ? 'No matching deals' : 'No deals found'}
             description={
@@ -89,36 +89,41 @@ export function DealFilterPicker({
                 key={d.id}
                 type="button"
                 onClick={() => onSelectDeal(d.id)}
-                className="group text-left rounded-lg border border-border bg-surface p-3.5 flex items-center gap-3 hover:border-border-strong hover:bg-surface-subtle/40 transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+                className="group text-left rounded-[12px] border border-divider bg-surface p-3.5 flex items-center gap-3 hover:border-[var(--border-card-hover)] hover:bg-raise transition-colors focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus-visible:shadow-none cursor-pointer"
               >
                 {d.imageUrl ? (
                   <img
                     src={d.imageUrl}
                     alt=""
                     aria-hidden="true"
-                    className="w-12 h-12 rounded-md border border-border object-cover shrink-0 bg-surface-subtle"
+                    className="w-12 h-12 rounded-[8px] border border-divider ring-1 ring-inset ring-[rgba(236,232,224,0.12)] object-cover shrink-0 bg-bg-sunken brightness-[0.92]"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-md border border-border bg-surface-subtle shrink-0" />
+                  <div className="w-12 h-12 rounded-[8px] border border-divider bg-bg-sunken shrink-0" />
                 )}
                 <div className="flex-1 min-w-0 flex flex-col gap-1">
-                  <div className="flex items-center justify-between gap-2">
+                  <div>
                     <DealStatusBadge status={d.status} />
-                    <span className="text-[11px] font-mono text-text-subtle">
-                      #{getShortDealId(d.id)}
-                    </span>
                   </div>
-                  <p className="text-sm font-medium text-text truncate group-hover:text-accent transition-colors">
+                  <p
+                    className="text-sm font-semibold text-text-strong truncate"
+                    title={d.title}
+                  >
                     {d.title}
                   </p>
-                  <p className="text-xs text-text-muted tabular">
+                  <p className="text-xs text-text-secondary tabular">
                     {sold} sold{held > 0 ? ` · ${held} held` : ''} · {d.availableStock} left
                   </p>
                 </div>
-                <ArrowRight
-                  className="h-4 w-4 text-text-subtle group-hover:text-text group-hover:translate-x-0.5 transition-all shrink-0"
-                  aria-hidden="true"
-                />
+                <div className="flex flex-col items-end justify-between self-stretch shrink-0">
+                  <span className="text-xs font-mono text-text-tertiary leading-none">
+                    #{getShortDealId(d.id)}
+                  </span>
+                  <ArrowRight
+                    className="h-4 w-4 text-text-secondary group-hover:text-text-strong group-hover:translate-x-0.5 transition-all shrink-0"
+                    aria-hidden="true"
+                  />
+                </div>
               </button>
             );
           })}

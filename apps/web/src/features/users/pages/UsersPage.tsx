@@ -166,7 +166,7 @@ export function UsersPage() {
             variant="ghost"
             size="sm"
             onClick={clearFilters}
-            className="text-text-muted hover:text-text"
+            className="text-ink-muted hover:text-navy-700"
           >
             Clear filters
           </Button>

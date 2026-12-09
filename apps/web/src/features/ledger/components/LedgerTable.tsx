@@ -136,7 +136,7 @@ const COLUMNS: Column<LedgerEntry>[] = [
         <Link
           to={`/staff/reservations?q=${shortRef}&scope=all`}
           title={resId}
-          className="font-mono text-xs text-accent hover:underline underline-offset-2 whitespace-nowrap"
+          className="font-mono text-xs text-link hover:underline underline-offset-2 whitespace-nowrap"
           onClick={(ev) => ev.stopPropagation()}
         >
           #{shortRef}

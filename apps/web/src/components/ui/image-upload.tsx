@@ -41,23 +41,18 @@ export function ImageUpload({
       setUploadError('Invalid file type. Please upload a JPEG, PNG, GIF, or WebP image.');
       return;
     }
-
     if (file.size > MAX_BYTES) {
       setUploadError('File too large. Maximum size is 5MB.');
       return;
     }
-
     setUploadError(null);
     setUploading(true);
-
     try {
       const formData = new FormData();
       formData.append('image', file);
-
       const response = await http.upload<{ imageUrl: string }>('/uploads/image', formData);
       const apiBase = import.meta.env.VITE_API_BASE ?? '/api';
       const fullUrl = `${apiBase}${response.imageUrl}`;
-
       setPreview(fullUrl);
       onChange(fullUrl);
     } catch {
@@ -74,9 +69,7 @@ export function ImageUpload({
 
   function handleDragOver(e: DragEvent<HTMLButtonElement>) {
     e.preventDefault();
-    if (!disabled && !uploading) {
-      setIsDragging(true);
-    }
+    if (!disabled && !uploading) setIsDragging(true);
   }
 
   function handleDragLeave(e: DragEvent<HTMLButtonElement>) {
@@ -96,13 +89,7 @@ export function ImageUpload({
     setPreview(null);
     setUploadError(null);
     onChange('');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  }
-
-  function handleClick() {
-    fileInputRef.current?.click();
+    if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
   const uploadErrId = id ? `${id}-upload-error` : undefined;
@@ -124,14 +111,11 @@ export function ImageUpload({
 
       {preview ? (
         <div className="flex flex-col gap-2">
-          <div className="relative group w-full aspect-video rounded-lg border overflow-hidden bg-surface-subtle">
+          <div className="relative w-full aspect-video rounded-[var(--radius-lg)] border border-divider overflow-hidden bg-bg-sunken">
             <img
               src={preview}
               alt="Deal preview"
-              className={cn(
-                'w-full h-full object-cover object-center',
-                error ? 'border-danger' : 'border-border',
-              )}
+              className="w-full h-full object-cover object-center"
               onError={() => {
                 setPreview(null);
                 setUploadError('Failed to load image preview.');
@@ -144,7 +128,7 @@ export function ImageUpload({
               type="button"
               size="sm"
               variant="secondary"
-              onClick={handleClick}
+              onClick={() => fileInputRef.current?.click()}
               disabled={disabled || uploading}
               aria-describedby={describedBy}
               className="flex-1 gap-1.5"
@@ -155,7 +139,7 @@ export function ImageUpload({
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant="ghost"
               onClick={handleRemove}
               disabled={disabled || uploading}
               className="gap-1.5 text-danger hover:text-danger"
@@ -169,7 +153,7 @@ export function ImageUpload({
         <button
           id={id}
           type="button"
-          onClick={handleClick}
+          onClick={() => fileInputRef.current?.click()}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
@@ -177,30 +161,30 @@ export function ImageUpload({
           aria-invalid={error || !!uploadError}
           aria-describedby={describedBy}
           className={cn(
-            'w-full aspect-video rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-1.5 px-4 text-center transition-colors cursor-pointer',
-            'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2',
+            'w-full aspect-video rounded-[var(--radius-lg)] border-2 border-dashed',
+            'flex flex-col items-center justify-center gap-1.5 px-4 text-center',
+            'transition-colors duration-[var(--duration-fast)] cursor-pointer',
+            'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
             isDragging
-              ? 'border-accent bg-accent-subtle/60'
+              ? 'border-accent bg-accent-tint'
               : error || uploadError
-                ? 'border-danger bg-danger-subtle/30 hover:bg-danger-subtle/50'
-                : 'border-border bg-surface-subtle hover:bg-surface-inset hover:border-border-strong',
+                ? 'border-danger bg-danger-subtle hover:bg-danger-subtle'
+                : 'border-divider bg-bg-sunken hover:bg-surface hover:border-border-input',
             (disabled || uploading) && 'opacity-50 cursor-not-allowed',
           )}
         >
           {uploading ? (
             <>
-              <Loader2 className="h-6 w-6 text-text-muted animate-spin" aria-hidden="true" />
-              <span className="text-sm font-medium text-text-muted">Uploading...</span>
+              <Loader2 className="h-6 w-6 text-ink-muted animate-spin" aria-hidden="true" />
+              <span className="text-sm font-medium text-ink-muted">Uploading…</span>
             </>
           ) : (
             <>
-              <ImageIcon className="h-6 w-6 text-text-muted" aria-hidden="true" />
-              <span className="text-sm font-medium text-text">
+              <ImageIcon className="h-6 w-6 text-ink-muted" aria-hidden="true" />
+              <span className="text-sm font-medium text-navy-700">
                 Drop image here or click to upload
               </span>
-              <span className="text-xs text-text-muted">
-                JPEG, PNG, GIF, or WebP (max 5MB)
-              </span>
+              <span className="text-xs text-ink-muted">JPEG, PNG, GIF, or WebP · max 5 MB</span>
             </>
           )}
         </button>

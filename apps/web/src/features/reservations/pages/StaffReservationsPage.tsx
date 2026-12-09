@@ -61,8 +61,8 @@ const COLUMNS: Column<Reservation>[] = [
     header: 'Customer',
     cell: (r) => (
       <div className="flex flex-col min-w-0">
-        <span className="text-sm font-medium text-text truncate">{r.user?.name ?? '—'}</span>
-        <span className="text-xs text-text-subtle truncate">{r.user?.email ?? ''}</span>
+        <span className="text-sm font-medium text-navy-700 truncate">{r.user?.name ?? '—'}</span>
+        <span className="text-xs text-ink-muted truncate">{r.user?.email ?? ''}</span>
       </div>
     ),
     className: 'max-w-[190px]',
@@ -74,7 +74,7 @@ const COLUMNS: Column<Reservation>[] = [
       <Link
         to={routeTo.staffDealDetail(r.dealId)}
         onClick={(e) => e.stopPropagation()}
-        className="text-sm font-medium text-accent hover:underline truncate max-w-[170px] block"
+        className="text-sm font-medium text-accent-ink hover:underline truncate max-w-[170px] block"
         title={r.deal?.title}
       >
         {r.deal?.title ?? `${r.dealId.slice(0, 8)}…`}
@@ -110,7 +110,7 @@ const COLUMNS: Column<Reservation>[] = [
     header: 'Created',
     sortKey: 'createdAt',
     cell: (r) => (
-      <span className="text-xs text-text-muted tabular whitespace-nowrap">
+      <span className="text-xs text-ink-muted tabular whitespace-nowrap">
         {formatReservationDateTime(r.createdAt)}
       </span>
     ),
@@ -258,7 +258,7 @@ export function StaffReservationsPage() {
         <button
           type="button"
           onClick={returnToDealPicker}
-          className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-text transition-colors w-fit cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
+          className="inline-flex items-center gap-1.5 text-xs text-ink-muted hover:text-navy-700 transition-colors duration-[var(--duration-fast)] w-fit cursor-pointer focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] rounded"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           All deals
@@ -298,7 +298,7 @@ export function StaffReservationsPage() {
               else updateParams({ dealId: val, page: 1 });
             }}
             aria-label="Filter by deal"
-            className="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text max-w-[200px] focus-visible:outline-2 focus-visible:outline-accent"
+            className="h-9 rounded-[var(--radius-md)] border border-border-input bg-raise px-3 text-sm text-navy-900 max-w-[200px] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
           >
             <option value="all">All deals</option>
             {dealOptions.map((d) => (
@@ -314,7 +314,7 @@ export function StaffReservationsPage() {
               variant="ghost"
               size="sm"
               onClick={clearFilters}
-              className="text-text-muted hover:text-text"
+              className="text-ink-muted hover:text-navy-700"
             >
               Clear filters
             </Button>
@@ -357,7 +357,7 @@ export function StaffReservationsPage() {
           {isLoading ? (
             <StaffReservationMobileSkeleton />
           ) : reservations.length === 0 ? (
-            <div className="rounded-lg border border-border bg-surface px-4">
+            <div className="rounded-[var(--radius-lg)] border border-divider bg-surface px-4">
               <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
             </div>
           ) : (

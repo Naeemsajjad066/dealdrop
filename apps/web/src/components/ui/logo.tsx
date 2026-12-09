@@ -16,10 +16,12 @@ import { cn } from '@/lib/cn';
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg';
   markOnly?: boolean;
+  /** Render wordmark in gypsum for dark/navy surfaces. */
+  onDark?: boolean;
   className?: string;
 }
 
-export function Logo({ size = 'md', markOnly = false, className }: LogoProps) {
+export function Logo({ size = 'md', markOnly = false, onDark = false, className }: LogoProps) {
   const markSize = { sm: 20, md: 24, lg: 32 }[size];
   const textClass = {
     sm: 'text-sm font-semibold tracking-tight',
@@ -40,8 +42,8 @@ export function Logo({ size = 'md', markOnly = false, className }: LogoProps) {
       >
         {/*
           Mark construction:
-          - Rounded square (rx=7) in accent teal fills the base
-          - White circular cutout bottom-right creates the "D" negative space
+          - Rounded square (rx=7) in Traffic Orange fills the base
+          - Gypsum circular cutout bottom-right creates the "D" negative space
             and suggests a downward drop
           - Small filled circle (the "drop") sits inside the cutout
         */}
@@ -56,7 +58,7 @@ export function Logo({ size = 'md', markOnly = false, className }: LogoProps) {
         <circle
           cx="26" cy="26"
           r="11"
-          fill="var(--bg)"
+          fill={onDark ? 'var(--on-navy)' : 'var(--bg)'}
         />
         {/* Drop dot — accent, inside the cutout, signals "drop" */}
         <circle
@@ -69,14 +71,14 @@ export function Logo({ size = 'md', markOnly = false, className }: LogoProps) {
           x="7" y="7"
           width="4" height="18"
           rx="2"
-          fill="var(--bg)"
+          fill={onDark ? 'var(--on-navy)' : 'var(--bg)'}
           opacity="0.9"
         />
       </svg>
 
       {/* Wordmark */}
       {!markOnly && (
-        <span className={cn('text-text leading-none', textClass)}>
+        <span className={cn('leading-none', onDark ? 'text-on-navy' : 'text-text-strong', textClass)}>
           DealDrop
         </span>
       )}

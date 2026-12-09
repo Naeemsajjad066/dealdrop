@@ -27,12 +27,12 @@ export function LoginPage() {
     <AuthLayout>
       <form onSubmit={submitHandler} noValidate className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-semibold text-text leading-[30px] tracking-[-0.01em]">
+          <h1 className="text-2xl font-semibold text-navy-700 leading-[1.2] tracking-[-0.02em]">
             Sign in
           </h1>
-          <p className="mt-1 text-sm text-text-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             Don't have an account?{' '}
-            <Link to={ROUTES.REGISTER} className="text-accent hover:underline">
+            <Link to={ROUTES.REGISTER} className="text-accent-ink hover:underline">
               Register
             </Link>
           </p>
@@ -78,7 +78,7 @@ export function LoginPage() {
             />
             <button
               type="button"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-subtle hover:text-text"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-navy-700 transition-colors duration-[var(--duration-fast)]"
               onClick={() => setShowPassword((s) => !s)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >

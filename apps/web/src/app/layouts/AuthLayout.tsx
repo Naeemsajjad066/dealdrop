@@ -7,17 +7,27 @@ interface AuthLayoutProps {
 
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-[400px] flex flex-col gap-6">
-        {/* Wordmark */}
+    // Full-height gypsum canvas, centered column
+    <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-16">
+      <div className="w-full max-w-[400px] flex flex-col gap-8">
+
+        {/* Wordmark — centered above the card */}
         <div className="flex justify-center">
           <Logo size="lg" />
         </div>
 
-        {/* Form card */}
-        <div className="rounded-xl border border-border bg-surface shadow-[var(--shadow-float)] px-8 py-8">
+        {/* Form card — surface lifts off canvas; shadow only here (floating layer) */}
+        <div
+          className="rounded-[var(--radius-lg)] border border-divider bg-surface px-8 py-8"
+          style={{ boxShadow: 'var(--shadow-float)' }}
+        >
           {children}
         </div>
+
+        {/* Subtle footer tagline */}
+        <p className="text-center text-xs text-ink-muted">
+          Limited-stock deals. No spam.
+        </p>
       </div>
     </div>
   );

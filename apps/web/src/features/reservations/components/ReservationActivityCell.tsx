@@ -48,7 +48,7 @@ function ProcessingElapsedText({ startedAt }: { startedAt: string | null | undef
   const s = elapsedSec % 60;
 
   return (
-    <span className="text-xs text-accent font-medium tabular font-mono whitespace-nowrap">
+    <span className="text-xs text-link font-medium tabular font-mono whitespace-nowrap">
       {String(m).padStart(2, '0')}:{String(s).padStart(2, '0')} elapsed
     </span>
   );

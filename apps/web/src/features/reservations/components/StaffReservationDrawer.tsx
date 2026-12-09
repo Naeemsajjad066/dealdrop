@@ -4,24 +4,26 @@
  * available timestamps, and status history.
  */
 import { Link } from 'react-router-dom';
-import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { Check, Copy, ExternalLink } from 'lucide-react';
+import { ReservationStatusBadge } from '@/components/domain/ReservationStatusBadge';
+import { StatusTimeline, type TimelineEvent } from '@/components/domain/StatusTimeline';
+import { Button } from '@/components/ui/button';
+import { DetailRow, SectionHeading } from '@/components/ui/detail-list';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ReservationStatusBadge } from '@/components/domain/ReservationStatusBadge';
-import { StatusTimeline, type TimelineEvent } from '@/components/domain/StatusTimeline';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { formatMoney } from '@/lib/money';
+import type { Reservation } from '../api';
 import { useReservationHistory } from '../hooks';
 import { formatReservationDateTime, getReferenceCode } from '../utils';
-import type { Reservation } from '../api';
 
 interface StaffReservationDrawerProps {
   reservation: Reservation | null;
@@ -34,7 +36,7 @@ export function StaffReservationDrawer({
   open,
   onOpenChange,
 }: StaffReservationDrawerProps) {
-  const { copied, copy } = useCopyToClipboard();
+  const { copied, copy } = useCopyToClipboard(1500);
 
   const { data: historyData, isLoading: historyLoading } = useReservationHistory(
     open && reservation ? reservation.id : '',
@@ -59,13 +61,13 @@ export function StaffReservationDrawer({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent scrollable>
         <DialogHeader>
-          <div className="flex items-center gap-2 pr-6">
+          <div className="flex items-center gap-2">
             <ReservationStatusBadge status={reservation.status} />
-            <span className="text-xs font-mono text-text-muted">#{refCode}</span>
+            <span className="text-xs font-mono text-text-tertiary">#{refCode}</span>
           </div>
-          <DialogTitle className="mt-1.5">
+          <DialogTitle className="mt-1">
             {reservation.deal?.title ?? 'Reservation details'}
           </DialogTitle>
           <DialogDescription>
@@ -73,14 +75,14 @@ export function StaffReservationDrawer({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-5">
-          {/* Full ID */}
-          <div className="rounded-lg border border-border bg-surface-subtle/60 px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <DialogBody>
+          {/* Full reservation ID well */}
+          <div className="rounded-[10px] border border-divider bg-well px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] uppercase tracking-wide text-text-subtle">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
                 Full Reservation ID
               </p>
-              <p className="text-xs font-mono text-text truncate mt-0.5">
+              <p className="font-mono text-[13px] text-text-strong break-all mt-0.5">
                 {reservation.id}
               </p>
             </div>
@@ -88,121 +90,110 @@ export function StaffReservationDrawer({
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => void handleCopyId()}
-              className="shrink-0 gap-1.5"
+              onClick={handleCopyId}
+              className="shrink-0 gap-1.5 border-[var(--copy-btn-border)]"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-success" />
-                  Copied
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copied</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Copy
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy</span>
                 </>
               )}
+              <span className="sr-only" aria-live="polite">
+                {copied ? 'Reservation ID copied to clipboard' : ''}
+              </span>
             </Button>
           </div>
 
           {/* Customer & Deal */}
-          <div>
-            <h3 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2">
-              Customer &amp; Deal
-            </h3>
-            <dl className="divide-y divide-border/70 border-y border-border/70 text-[13px]">
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted shrink-0">Customer</dt>
-                <dd className="text-text font-medium text-right truncate">
-                  {reservation.user?.name ?? '—'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted shrink-0">Email</dt>
-                <dd className="text-text text-right truncate">
-                  {reservation.user?.email ?? '—'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted shrink-0">Deal</dt>
-                <dd className="text-right min-w-0">
+          <section className="mt-7">
+            <SectionHeading>Customer &amp; Deal</SectionHeading>
+            <dl>
+              <DetailRow
+                label="Customer"
+                value={<span className="block truncate">{reservation.user?.name ?? '—'}</span>}
+              />
+              <DetailRow
+                label="Email"
+                value={<span className="block truncate">{reservation.user?.email ?? '—'}</span>}
+              />
+              <DetailRow
+                label="Deal"
+                last
+                value={
                   <Link
                     to={`/staff/deals/${reservation.dealId}`}
                     onClick={() => onOpenChange(false)}
-                    className="inline-flex items-center gap-1 font-medium text-accent hover:underline truncate max-w-[260px]"
+                    className="inline-flex items-center justify-end gap-1.5 font-semibold text-link hover:underline focus-visible:underline focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] rounded-[var(--radius-sm)] max-w-full"
                   >
                     <span className="truncate">
                       {reservation.deal?.title ?? reservation.dealId}
                     </span>
-                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </Link>
-                </dd>
-              </div>
+                }
+              />
             </dl>
-          </div>
+          </section>
 
           {/* Pricing at reservation time */}
-          <div>
-            <h3 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2">
-              Pricing
-            </h3>
-            <dl className="divide-y divide-border/70 border-y border-border/70 text-[13px] tabular">
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Quantity</dt>
-                <dd className="font-medium text-text">
-                  {reservation.quantity}{' '}
-                  {reservation.quantity === 1 ? 'unit' : 'units'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Unit price (at reservation)</dt>
-                <dd className="font-medium text-text">
-                  {formatMoney(reservation.unitPrice)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text font-medium">Total</dt>
-                <dd className="font-semibold text-text">
+          <section className="mt-7">
+            <SectionHeading>Pricing</SectionHeading>
+            <dl className="tabular">
+              <DetailRow
+                label="Quantity"
+                value={`${reservation.quantity} ${reservation.quantity === 1 ? 'unit' : 'units'}`}
+                tabular
+              />
+              <DetailRow
+                label="Unit price (at reservation)"
+                value={formatMoney(reservation.unitPrice)}
+                tabular
+                last
+              />
+              <div className="grid grid-cols-[auto_1fr] items-baseline gap-4 border-t border-rule-strong pt-3.5 pb-1">
+                <dt className="text-sm font-semibold text-text-strong">Total</dt>
+                <dd className="text-lg font-bold text-text-strong text-right tabular-nums">
                   {formatMoney(total)}
                 </dd>
               </div>
             </dl>
-          </div>
+          </section>
 
           {/* Timestamps */}
-          <div>
-            <h3 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2">
-              Timestamps
-            </h3>
-            <dl className="divide-y divide-border/70 border-y border-border/70 text-[13px] tabular">
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Created</dt>
-                <dd className="text-text text-right">
-                  {formatReservationDateTime(reservation.createdAt)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5 gap-4">
-                <dt className="text-text-muted">Hold expires</dt>
-                <dd className="text-text text-right">
-                  {formatReservationDateTime(reservation.expiresAt)}
-                </dd>
-              </div>
+          <section className="mt-7">
+            <SectionHeading>Timestamps</SectionHeading>
+            <dl className="tabular">
+              <DetailRow
+                label="Created"
+                value={formatReservationDateTime(reservation.createdAt)}
+                tabular
+              />
+              <DetailRow
+                label="Hold expires"
+                value={formatReservationDateTime(reservation.expiresAt)}
+                tabular
+                last={!reservation.activityAt}
+              />
               {reservation.activityAt && (
-                <div className="flex items-center justify-between py-2.5 gap-4">
-                  <dt className="text-text-muted">Status recorded</dt>
-                  <dd className="text-text text-right">
-                    {formatReservationDateTime(reservation.activityAt)}
-                  </dd>
-                </div>
+                <DetailRow
+                  label="Status recorded"
+                  value={formatReservationDateTime(reservation.activityAt)}
+                  tabular
+                  last
+                />
               )}
             </dl>
-          </div>
+          </section>
 
           {/* Status history */}
-          <div>
-            <h3 className="text-xs font-medium uppercase tracking-wider text-text-subtle mb-2.5">
-              Status history
-            </h3>
+          <section className="mt-7">
+            <SectionHeading className="mb-3">Status history</SectionHeading>
             {historyLoading ? (
               <div className="flex flex-col gap-2">
                 <Skeleton className="h-4 w-48" />
@@ -211,17 +202,17 @@ export function StaffReservationDrawer({
             ) : events.length > 0 ? (
               <StatusTimeline events={events} />
             ) : (
-              <p className="text-xs text-text-muted">
+              <p className="text-xs text-ink-muted">
                 No status transition events recorded.
               </p>
             )}
-          </div>
-        </div>
+          </section>
+        </DialogBody>
 
         <DialogFooter>
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             size="sm"
             onClick={() => onOpenChange(false)}
           >
