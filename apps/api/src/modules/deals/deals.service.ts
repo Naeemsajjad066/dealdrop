@@ -205,8 +205,16 @@ export class DealsService {
       (viewer.userRole === 'ADMIN' ||
         (viewer.userRole === 'DEAL_MANAGER' && deal.ownerId === viewer.userId));
 
+    // Always compute net admin adjustments — needed by customer StockBar to show
+    // correct "X of Y left" denominator when admin has added units after creation.
+    const adjustmentsAgg = await prisma.stockLedger.aggregate({
+      where: { dealId: id, type: 'ADMIN_ADJUSTMENT' },
+      _sum: { delta: true },
+    });
+    const netAdjustments = adjustmentsAgg._sum.delta ?? 0;
+
     if (!canViewMetrics) {
-      return deal;
+      return { ...deal, netAdjustments };
     }
 
     const reservations = await prisma.reservation.findMany({
@@ -256,6 +264,7 @@ export class DealsService {
 
     return {
       ...deal,
+      netAdjustments,
       metrics: {
         unitsSold,
         heldUnits,
@@ -926,7 +935,10 @@ export class DealsService {
         deal.endAt
       );
 
-      // Update stock and status in one query
+      // Update stock and status in one query.
+      // initialStock is intentionally NOT updated here — it records the stock at
+      // deal creation and never changes. The ledger carries the full adjustment history.
+      // The UI derives "total capacity" from initialStock + net adjustments from the ledger.
       const updated = await tx.deal.update({
         where: { id: dealId },
         data: {

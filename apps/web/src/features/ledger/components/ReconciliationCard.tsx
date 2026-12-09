@@ -39,16 +39,19 @@ export function ReconciliationCard({ report, loading }: ReconciliationCardProps)
   const diff = report.availableStock - report.expectedStock;
 
   const figures = [
-    { label: 'Initial stock', value: report.initialStock },
+    // When admin has added stock, initialStock reflects the full capacity.
+    // Label it "Total capacity" so it's not confused with the original launch stock.
+    { label: adjustments > 0 ? 'Initial Stock' : 'Initial stock', value: report.initialStock },
     { label: 'Available', value: report.availableStock },
     { label: 'Held (awaiting payment)', value: held },
     { label: 'Sold', value: sold },
   ];
 
+  const capacityLabel = adjustments > 0 ? 'Total' : 'Initial';
   const equationText =
     adjustments !== 0
-      ? `Initial ${report.initialStock.toLocaleString()} ${adjustments > 0 ? `+ ${adjustments}` : `− ${Math.abs(adjustments)}`} adj = Available ${report.availableStock.toLocaleString()} + Held ${held.toLocaleString()} + Sold ${sold.toLocaleString()}`
-      : `Initial ${report.initialStock.toLocaleString()} = Available ${report.availableStock.toLocaleString()} + Held ${held.toLocaleString()} + Sold ${sold.toLocaleString()}`;
+      ? `${capacityLabel} ${report.initialStock.toLocaleString()} ${adjustments > 0 ? `(incl. +${adjustments} adj)` : `− ${Math.abs(adjustments)} adj`} = Available ${report.availableStock.toLocaleString()} + Held ${held.toLocaleString()} + Sold ${sold.toLocaleString()}`
+      : `${capacityLabel} ${report.initialStock.toLocaleString()} = Available ${report.availableStock.toLocaleString()} + Held ${held.toLocaleString()} + Sold ${sold.toLocaleString()}`;
 
   return (
     <div className="rounded-xl border border-border bg-surface p-4 flex flex-col gap-3">

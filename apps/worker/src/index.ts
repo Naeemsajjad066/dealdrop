@@ -22,17 +22,17 @@ new Worker(
 // Deals queue (go-live, end, reservation expiry, payment check)
 const dealsQueue = new Queue(DEALS_QUEUE_NAME, { connection });
 
-// Expire overdue HELD reservations every 30 seconds
+// Expire overdue HELD reservations every 5 seconds
 await dealsQueue.upsertJobScheduler(
   ReservationJobName.EXPIRE,
-  { every: 30000 },
+  { every: 2000 },
   { name: ReservationJobName.EXPIRE }
 );
 
-// Poll PAYMENT_PENDING reservations every 15 seconds
+// Poll PAYMENT_PENDING reservations every 5 seconds
 await dealsQueue.upsertJobScheduler(
   ReservationJobName.PAYMENT_CHECK,
-  { every: 15000 },
+  { every: 2000 },
   { name: ReservationJobName.PAYMENT_CHECK }
 );
 
@@ -52,7 +52,9 @@ new Worker(
         console.warn(`[deals] Unknown job: ${job.name}`);
     }
   },
-  { connection }
+  // Concurrency > 1 so a slow payment.check (HTTP calls to the mock service)
+  // doesn't block the 2s expiry scan behind it.
+  { connection, concurrency: 10 }
 );
 
 console.log('[worker] Started maintenance and deals workers');

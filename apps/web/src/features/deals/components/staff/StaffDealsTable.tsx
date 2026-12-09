@@ -32,13 +32,19 @@ interface StaffDealsTableProps {
 }
 
 function StockCell({ deal }: { deal: Deal }) {
-  const pct =
-    deal.initialStock > 0
-      ? Math.max(0, Math.min(100, (deal.availableStock / deal.initialStock) * 100))
-      : 0;
-
-  const sold = deal.confirmedUnits ?? Math.max(0, deal.initialStock - deal.availableStock);
+  const sold = deal.confirmedUnits ?? 0;
   const held = deal.heldUnits ?? 0;
+
+  // Total capacity = available + confirmed (sold) + held.
+  // This is always accurate regardless of admin stock adjustments, because it
+  // accounts for every unit by its current state rather than relying on
+  // initialStock (which is the creation value and doesn't change with adjustments).
+  const totalCapacity = deal.availableStock + sold + held;
+
+  const pct =
+    totalCapacity > 0
+      ? Math.max(0, Math.min(100, (deal.availableStock / totalCapacity) * 100))
+      : 0;
 
   const fillClass =
     pct <= 10 ? 'bg-danger' : pct <= 30 ? 'bg-warning' : 'bg-ink';

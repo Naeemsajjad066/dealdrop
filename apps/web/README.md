@@ -73,3 +73,9 @@ export default defineConfig([
 ])
 
 ```
+
+---
+
+### Real-time updates (assignment section 7 — Should)
+
+Implemented as polling (3s for LIVE/SOLD_OUT deals, 5s otherwise) instead of WebSockets/SSE. All polling lives behind `useLiveDeals` / `useLiveDeal` so a future SSE stream can replace the transport without touching any screen (see FE-POLL-3/5). Reason: SSE adds a Redis pub/sub bridge between the worker and API processes plus connection lifecycle handling; with the time available, correctness of the Must items took priority.

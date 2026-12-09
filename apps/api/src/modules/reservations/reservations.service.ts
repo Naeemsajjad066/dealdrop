@@ -1,4 +1,4 @@
-import { prisma } from '@dealdrop/db';
+import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
 import { AppError, ErrorCodes } from '@dealdrop/shared';
 import { dealsService } from '../deals/deals.service.js';
 import { reservationSelect } from './reservations.constants.js';
@@ -62,19 +62,9 @@ export class ReservationsService {
         throw new AppError(code, message, statusCode);
       };
 
-      // 2. Lock deal for update (critical: prevents race conditions)
-      const deal = await tx.deal.findUnique({
-        where: { id: dealId },
-        select: {
-          id: true,
-          dealPrice: true,
-          availableStock: true,
-          perCustomerLimit: true,
-          holdSeconds: true,
-          status: true,
-          endAt: true,
-        },
-      });
+      // 2. Lock deal row with FOR UPDATE — blocks concurrent reservations on the
+      // same deal until this transaction commits, preventing overselling.
+      const deal = await lockDeal(tx, dealId);
 
       if (!deal) {
         await rejectWith(404, ErrorCodes.NOT_FOUND, 'Deal not found');
@@ -204,20 +194,14 @@ export class ReservationsService {
 
     await prisma.$transaction(async (tx) => {
       // 1. Lock deal first (required lock order: deal → reservation)
-      const deal = await tx.deal.findUnique({
-        where: { id: dealId },
-        select: { id: true, availableStock: true },
-      });
+      const deal = await lockDeal(tx, dealId);
 
       if (!deal) {
         throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
       }
 
       // 2. Lock reservation — re-check ownership and status after lock
-      const reservation = await tx.reservation.findUnique({
-        where: { id: reservationId },
-        select: { id: true, userId: true, status: true, quantity: true },
-      });
+      const reservation = await lockReservation(tx, reservationId);
 
       if (!reservation || reservation.userId !== userId) {
         throw new AppError(ErrorCodes.NOT_FOUND, 'Reservation not found', 404);

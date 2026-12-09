@@ -3,11 +3,16 @@ import { cn } from '@/lib/cn';
 interface StockBarProps {
   available: number;
   initial: number;
+  /** Optional override for the total capacity denominator.
+   *  Use when initialStock has been adjusted by admin — pass initialStock + netAdjustments.
+   *  Falls back to initial when not provided. */
+  total?: number;
   className?: string;
 }
 
-function StockBar({ available, initial, className }: StockBarProps) {
-  const pct = initial > 0 ? Math.max(0, Math.min(100, (available / initial) * 100)) : 0;
+function StockBar({ available, initial, total: totalOverride, className }: StockBarProps) {
+  const total = totalOverride ?? initial;
+  const pct = total > 0 ? Math.max(0, Math.min(100, (available / total) * 100)) : 0;
 
   // design.md 8.5: healthy fill is --text (near-black), warning from 30–10%, danger below 10%
   const fillClass =

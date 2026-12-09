@@ -10,9 +10,13 @@ interface DealDetailMetricsProps {
 export function DealDetailMetrics({ deal, metrics }: DealDetailMetricsProps) {
   const { unitsSold, heldUnits, confirmedValue, outcomes } = metrics;
 
+  // Total capacity = available + confirmed (sold) + held.
+  // Accurate regardless of admin stock adjustments — derived from actual unit states,
+  // not from initialStock (which is the creation value and never changes).
+  const totalCapacity = deal.availableStock + unitsSold + heldUnits;
   const remainingPct =
-    deal.initialStock > 0
-      ? Math.max(0, Math.min(100, (deal.availableStock / deal.initialStock) * 100))
+    totalCapacity > 0
+      ? Math.max(0, Math.min(100, (deal.availableStock / totalCapacity) * 100))
       : 0;
 
   const remainingBarClass =
@@ -56,7 +60,7 @@ export function DealDetailMetrics({ deal, metrics }: DealDetailMetricsProps) {
               {deal.availableStock.toLocaleString()}
             </span>
             <span className="text-xs text-text-subtle">
-              / {deal.initialStock.toLocaleString()}
+              / {totalCapacity.toLocaleString()}
             </span>
           </div>
           <div

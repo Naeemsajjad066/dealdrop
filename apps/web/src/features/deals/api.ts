@@ -20,6 +20,10 @@ export type Deal = components['schemas']['Deal'] & {
   confirmedUnits?: number;
   heldUnits?: number;
   metrics?: DealMetrics;
+  /** Net sum of all admin stock adjustments since deal creation.
+   *  Positive = units added, negative = units removed.
+   *  Used to compute the correct total capacity for StockBar. */
+  netAdjustments?: number;
 };
 
 export interface DealPagination {

@@ -338,7 +338,7 @@ function OverviewTab({
           {/* Stock and rules */}
           <PropertyGroup title="Stock and rules">
             <PropertyRow label="Available stock" value={deal.availableStock.toLocaleString()} tabular />
-            <PropertyRow label="Initial stock" value={deal.initialStock.toLocaleString()} tabular />
+            <PropertyRow label="Total stock (incl. adjustments)" value={deal.initialStock.toLocaleString()} tabular />
             <PropertyRow
               label="Per-customer limit"
               value={`${deal.perCustomerLimit} ${deal.perCustomerLimit === 1 ? 'unit' : 'units'}`}

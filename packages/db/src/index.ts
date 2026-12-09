@@ -21,3 +21,5 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 export * from '@prisma/client';
+export { lockDeal, lockReservation } from './lock.js';
+export type { LockedDeal, LockedReservation } from './lock.js';

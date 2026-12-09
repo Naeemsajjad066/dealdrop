@@ -167,7 +167,11 @@ function DealDetailContent({ id }: { id: string }) {
           {/* Live stock & countdown */}
           {isLive && (
             <div className="mt-5 flex flex-col gap-3">
-              <StockBar available={deal.availableStock} initial={deal.initialStock} />
+              <StockBar
+                available={deal.availableStock}
+                initial={deal.initialStock}
+                total={deal.initialStock + (deal.netAdjustments ?? 0)}
+              />
               {deal.endAt && (
                 <div className="flex items-center justify-between gap-2 text-xs text-text-muted pt-1">
                   <span>Ends in</span>

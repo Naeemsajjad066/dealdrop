@@ -28,6 +28,7 @@ import {
   checkoutReducer,
   INITIAL_CONTEXT,
   type CheckoutEvent,
+  type CheckoutState,
 } from '../checkoutMachine';
 import {
   useCheckoutReservation,
@@ -108,6 +109,36 @@ function CheckoutContent({ id }: { id: string }) {
     }
     // PAYMENT_PENDING: keep waiting — never dispatch anything
   }, [reservation?.status, reservation?.expiresAt, ctx.state]);
+
+  // ── Expire immediately when hold countdown reaches zero ──────────────────
+  // The redirect/sync effect already maps HELD+expired → PAY_EXPIRED, but it
+  // only reruns when reservation.status changes (which needs a server round-trip).
+  // This timer fires exactly at expiresAt so the UI flips the moment time runs
+  // out — no worker scan delay, no extra poll needed.
+  // Guard: only applies while in idle/declined/invalidCard (not pending — a
+  // payment in flight may still succeed even after the UI countdown hits zero).
+  useEffect(() => {
+    if (!reservation) return;
+    if (reservation.status !== 'HELD') return;
+    // Don't interfere while a payment is in flight — it may still succeed
+    const activeStates: CheckoutState[] = ['pending', 'submitting'];
+    if (activeStates.includes(ctx.state)) return;
+
+    const ms = new Date(reservation.expiresAt).getTime() - Date.now();
+
+    // Already past expiresAt — dispatch immediately
+    if (ms <= 0) {
+      dispatch({ type: 'PAY_EXPIRED' });
+      return;
+    }
+
+    // Schedule dispatch at the exact expiry moment
+    const timer = setTimeout(() => {
+      dispatch({ type: 'PAY_EXPIRED' });
+    }, ms);
+
+    return () => clearTimeout(timer);
+  }, [reservation?.expiresAt, reservation?.status, ctx.state]);
 
   // ── Redirect / status sync effect ────────────────────────────────────────
   useEffect(() => {
@@ -260,7 +291,7 @@ function CheckoutContent({ id }: { id: string }) {
         <PaymentPanel
           reservation={reservation}
           ctx={ctx}
-          isSubmitting={paying || ctx.state === 'submitting'}
+          isSubmitting={paying || (ctx.state as CheckoutState) === 'submitting'}
           onPay={(cardNumber) => {
             dispatch({ type: 'SUBMIT' });
             pay(cardNumber);
