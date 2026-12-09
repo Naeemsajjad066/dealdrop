@@ -42,6 +42,8 @@ services:
       PAYMENT_GRACE_MS: ${PAYMENT_GRACE_MS:-60000}
       LOAD_TEST_MODE: ${LOAD_TEST_MODE:-false}
       NODE_ENV: ${NODE_ENV:-production}
+    volumes:
+      - uploads:/app/uploads
     ports: ["3000:3000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -79,8 +81,9 @@ services:
     pull_policy: never
     command: npm run dev -w @dealdrop/web -- --host
     environment:
-      API_URL: http://api:3000
+      VITE_PROXY_TARGET: http://api:3000
     ports: ["5173:5173"]
     depends_on: [api]
 volumes:
   pgdata:
+  uploads:

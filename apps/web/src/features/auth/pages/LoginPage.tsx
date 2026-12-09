@@ -89,6 +89,7 @@ export function LoginPage() {
 
         <Button
           type="submit"
+          variant="secondary"
           className="w-full"
           loading={isPending}
           disabled={isRateLimited}

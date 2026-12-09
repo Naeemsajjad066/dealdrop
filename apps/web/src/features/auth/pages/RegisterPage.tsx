@@ -100,7 +100,7 @@ export function RegisterPage() {
           />
         </AuthFormField>
 
-        <Button type="submit" className="w-full" loading={isPending}>
+        <Button type="submit" variant="secondary" className="w-full" loading={isPending}>
           Create account
         </Button>
       </form>
