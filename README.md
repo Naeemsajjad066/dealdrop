@@ -16,10 +16,10 @@ A flash-deal reservation platform. Deals with limited stock go live at a schedul
 - [Trade-offs Made](#trade-offs-made)
 - [What I Would Do With More Time](#what-i-would-do-with-more-time)
 - [Known Limitations](#known-limitations)
-- [Test Card Numbers](#test-card-numbers)
 
 ---
 
+## Quick Start
 ## Quick Start
 
 **Prerequisites:** Docker and Docker Compose.
@@ -32,14 +32,14 @@ cd dealdrop
 # 2. Copy the env file
 cp .env.example .env
 
-# 3. Start everything
-docker compose up --build
+# 3. Build and start everything
+docker compose up --build -d
 
-# 4. Seed the database (in a separate terminal, while containers are running)
-npm run seed
+# 4. Seed the database (runs inside the container against the Dockerised Postgres)
+docker compose exec api npm run seed
 ```
 
-That starts six services:
+That starts seven services:
 
 | Service | URL | What it is |
 |---------|-----|-----------|
@@ -49,9 +49,16 @@ That starts six services:
 | Payment Mock | http://localhost:4000 | Simulated payment processor |
 | PostgreSQL | localhost:5432 | Main database |
 | Redis | localhost:6379 | BullMQ job queue storage |
+| Worker | _(no port)_ | Background job processor |
 
-The Worker process runs inside the same Docker network, with no public port — it processes background jobs silently.
+The Worker runs inside the Docker network — it processes background jobs silently and has no public port.
 
+To follow logs:
+```bash
+docker compose logs -f           # all services
+docker compose logs -f worker    # worker only
+docker compose logs -f api       # api only
+```
 ---
 
 ## Running Without Docker
@@ -103,6 +110,8 @@ Three deals are also seeded:
 The load script simulates 1,000 customers hitting a 50-unit deal at go-live. It includes double-submits (10% of requests) and network retries (5%), then prints a correctness summary.
 
 **The seed must be run first** (the script logs in as `manager@dealdrop.com` and 50 customer accounts).
+
+The script runs on your host machine and talks to the API at `http://localhost:3000` — make sure Docker containers are up before running it.
 
 ```bash
 # Default: 1,000 virtual users, 50-unit deal, concurrency 50
@@ -164,8 +173,10 @@ The script exits with code `0` if all assertions pass and `1` if any fail — su
 
 ## Running Tests
 
+Tests run on the host machine against the Dockerised PostgreSQL. Make sure `docker compose up` is running first so the database is reachable.
+
 ```bash
-# All tests (requires DATABASE_URL set for integration tests)
+# All tests
 npm test -w @dealdrop/api
 
 # Watch mode
@@ -354,11 +365,9 @@ The assignment tagged the waitlist as "Should." I prioritized getting the core c
 
 **Two API instances behind nginx.** The assignment listed this as a stretch goal. The architecture is stateless at the API layer (no in-process state — all state is in PostgreSQL and Redis), so a second instance would work correctly. The only risk is session validation, which reads from PostgreSQL and is already shareable.
 
-**Rate limiting on reserve.** Currently there is a global rate limiter on the API. A per-customer rate limit on `POST /deals/:dealId/reservations` specifically (e.g. 10 attempts per minute) would protect against bot-driven stock exhaustion.
 
-**BullMQ dashboard.** A Bull Board UI (`@bull-board/express`) attached to the API would give visibility into delayed job timing, failed job inspection, and manual retries — useful for production ops.
 
-**Outbox pattern for job enqueueing.** Scheduling a deal currently enqueues BullMQ jobs inside a Prisma transaction. If Redis is unreachable after the transaction commits, the jobs are lost. An outbox table (jobs written to PostgreSQL, then a background process moves them to Redis) would make this atomic.
+
 
 ---
 
@@ -367,11 +376,3 @@ The assignment tagged the waitlist as "Should." I prioritized getting the core c
 **Job loss on Redis restart without persistence.** Redis is configured without AOF or RDB persistence in this setup. If Redis is restarted, all delayed jobs (`deal.go-live`, `deal.end`) are lost. Repeating jobs (expire, payment.check) are recreated by the Worker on startup via `upsertJobScheduler`, but one-time delayed jobs are not. Fix: enable Redis persistence, or implement the outbox pattern described above.
 
 **Payment mock resets on restart.** The mock uses an in-memory SQLite store. Any PENDING payment whose charge key the mock no longer knows about will be treated as a 404 beyond the grace period and marked FAILED by the Worker. This only affects the development environment.
-
-**No HTTPS in local development.** The session cookie is set without `Secure` in development (`NODE_ENV !== 'production'`). In production, `Secure` must be enabled and the API must be served over HTTPS.
-
-**Concurrent double-submit behavior.** If two requests with the same idempotency key arrive simultaneously (before either has committed the idempotency row), both may succeed and create two reservations. Sequential replay — the same key sent after the first request completes — works correctly and is covered by the idempotency tests. True concurrent deduplication would require a database-level unique constraint check before the business logic runs, or a Redis lock scoped to the idempotency key.
-
-**50 real accounts cycling for 1,000 virtual users.** The load script logs in 50 seeded customers and cycles their session cookies across 1,000 virtual user slots. This means per-customer limit checks are exercised across only 50 real user IDs. For a more realistic load test, seed 1,000 customers or run with `--users 50`.
-
-**Frontend not production-built in Docker.** The Docker Compose file runs the web app with `vite --host` (the dev server), not a production build. This means the frontend includes source maps, hot-reload infrastructure, and slower asset serving. For a real deployment, `vite build` and a static file server (nginx) would be used instead.
