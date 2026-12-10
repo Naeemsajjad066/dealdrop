@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+ import { DatabaseSync } from 'node:sqlite';
 
 /**
  * Charge status values returned by the mock

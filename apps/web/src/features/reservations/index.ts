@@ -38,6 +38,8 @@ export { ReservePanel } from './components/ReservePanel';
 export { HoldCountdown } from './components/HoldCountdown';
 export { CancelReservationDialog } from './components/CancelReservationDialog';
 export { ReservationCard } from './components/ReservationCard';
+export { ReservationRow } from './components/ReservationRow';
+export { ReservationDetailDialog } from './components/ReservationDetailDialog';
 export { ReservationHistory } from './components/ReservationHistory';
 
 // Pages

@@ -1,182 +1,167 @@
 /**
  * Deal form — used for both create (/staff/deals/new) and edit (/staff/deals/:id/edit).
- * Sections: Basics, Pricing, Inventory.
- * Edit mode is only available for DRAFT deals owned by the user (or admin).
- * modules.md 9.3 step 5 · requirements.md 7.8, 10
  */
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
+import { useForm, type FieldErrors, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { dealFormSchema, type DealFormValues } from '../../schemas';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ROUTES } from '@/constants/routes.constants';
+import { cn } from '@/lib/cn';
 import { discountPercent } from '@/lib/money';
 import type { Deal } from '../../api';
+import { dealFormSchema, type DealFormValues } from '../../schemas';
+import {
+  BasicsSection,
+  type DealFormLayout,
+  ImageSection,
+  InventorySection,
+  PricingSection,
+} from './DealFormSections';
+
+const FIELD_FOCUS_ORDER: (keyof DealFormValues)[] = [
+  'title',
+  'description',
+  'imageUrl',
+  'originalPrice',
+  'dealPrice',
+  'initialStock',
+  'perCustomerLimit',
+  'holdMinutes',
+];
+
+function toDealFormDefaults(deal: Deal): DealFormValues {
+  return {
+    title: deal.title,
+    description: deal.description,
+    imageUrl: deal.imageUrl,
+    originalPrice: deal.originalPrice,
+    dealPrice: deal.dealPrice,
+    initialStock: deal.initialStock,
+    perCustomerLimit: deal.perCustomerLimit,
+    holdMinutes: Math.round(deal.holdSeconds / 60),
+  };
+}
 
 interface DealFormProps {
-  /** Provide when editing an existing deal. */
   defaultValues?: Deal;
   loading?: boolean;
   onSubmit: (values: DealFormValues) => void;
   submitLabel?: string;
+  layout?: DealFormLayout;
+  cancelHref?: string;
 }
 
-export function DealForm({ defaultValues, loading, onSubmit, submitLabel = 'Save' }: DealFormProps) {
+export function DealForm({
+  defaultValues,
+  loading,
+  onSubmit,
+  submitLabel = 'Save',
+  layout = 'stacked',
+  cancelHref = ROUTES.STAFF_DEALS,
+}: DealFormProps) {
   const {
     register,
     handleSubmit,
     watch,
     reset,
+    control,
     formState: { errors },
   } = useForm<DealFormValues>({
-    resolver: zodResolver(dealFormSchema),
-    defaultValues: defaultValues
-      ? {
-          title:            defaultValues.title,
-          description:      defaultValues.description,
-          imageUrl:         defaultValues.imageUrl,
-          originalPrice:    defaultValues.originalPrice,
-          dealPrice:        defaultValues.dealPrice,
-          initialStock:     defaultValues.initialStock,
-          perCustomerLimit: defaultValues.perCustomerLimit,
-          holdMinutes:      Math.round(defaultValues.holdSeconds / 60),
-        }
-      : undefined,
+    resolver: zodResolver(dealFormSchema) as Resolver<DealFormValues>,
+    defaultValues: defaultValues ? toDealFormDefaults(defaultValues) : undefined,
   });
 
   // Sync when editing a deal that arrives from the server after initial render
   useEffect(() => {
     if (defaultValues) {
-      reset({
-        title:            defaultValues.title,
-        description:      defaultValues.description,
-        imageUrl:         defaultValues.imageUrl,
-        originalPrice:    defaultValues.originalPrice,
-        dealPrice:        defaultValues.dealPrice,
-        initialStock:     defaultValues.initialStock,
-        perCustomerLimit: defaultValues.perCustomerLimit,
-        holdMinutes:      Math.round(defaultValues.holdSeconds / 60),
-      });
+      reset(toDealFormDefaults(defaultValues));
     }
-  }, [defaultValues?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [defaultValues, reset]);
 
   const originalPrice = Number(watch('originalPrice') ?? 0);
-  const dealPrice     = Number(watch('dealPrice') ?? 0);
-  const imageUrl      = watch('imageUrl') ?? '';
-  const initialStock  = Number(watch('initialStock') ?? 0);
-  const perLimit      = Number(watch('perCustomerLimit') ?? 0);
-  const pct           = discountPercent(originalPrice, dealPrice);
+  const dealPrice = Number(watch('dealPrice') ?? 0);
+  const initialStock = Number(watch('initialStock') ?? 0);
+  const perLimit = Number(watch('perCustomerLimit') ?? 0);
+  const pct = discountPercent(originalPrice, dealPrice);
+  const savings = originalPrice > dealPrice && dealPrice > 0 ? originalPrice - dealPrice : 0;
+  const priceInvalidLive = dealPrice > 0 && originalPrice > 0 && dealPrice >= originalPrice;
 
-  function onValid(values: DealFormValues) {
-    onSubmit(values);
+  function onInvalid(fieldErrors: FieldErrors<DealFormValues>) {
+    const firstKey = FIELD_FOCUS_ORDER.find((k) => fieldErrors[k]);
+    if (firstKey) {
+      document.getElementById(firstKey)?.focus();
+    }
+  }
+
+  if (layout === 'two-column') {
+    return (
+      <form onSubmit={handleSubmit(onSubmit, onInvalid)} noValidate className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-2">
+          <BasicsSection layout={layout} register={register} errors={errors} />
+          <ImageSection layout={layout} control={control} errors={errors} loading={loading} />
+          <PricingSection
+            layout={layout}
+            register={register}
+            errors={errors}
+            pct={pct}
+            savings={savings}
+            priceInvalidLive={priceInvalidLive}
+          />
+          <InventorySection
+            layout={layout}
+            register={register}
+            errors={errors}
+            initialStock={initialStock}
+            perLimit={perLimit}
+          />
+        </div>
+
+        <div className="sticky bottom-0 z-20 bg-bg/95 border-t border-border py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="max-w-[1120px] mx-auto flex items-center justify-end gap-3">
+            <Link
+              to={cancelHref}
+              className={cn(
+                buttonVariants({ variant: 'secondary', size: 'md' }),
+                loading && 'pointer-events-none opacity-50',
+              )}
+              aria-disabled={loading}
+            >
+              Cancel
+            </Link>
+            <Button type="submit" variant="primary" size="md" loading={loading} disabled={loading}>
+              {submitLabel}
+            </Button>
+          </div>
+        </div>
+      </form>
+    );
   }
 
   return (
-    <form onSubmit={handleSubmit(onValid)} noValidate className="flex flex-col gap-8">
-      {/* ── Basics ─────────────────────────────────────────────────────── */}
+    <form onSubmit={handleSubmit(onSubmit, onInvalid)} noValidate className="flex flex-col gap-8">
       <section className="flex flex-col gap-4">
-        <h2 className="text-sm font-semibold text-text uppercase tracking-wide">Basics</h2>
-
-        <Field label="Title" error={errors.title?.message}>
-          <Input id="title" error={!!errors.title} {...register('title')} />
-        </Field>
-
-        <Field label="Description" error={errors.description?.message}>
-          <Textarea id="description" rows={4} error={!!errors.description} {...register('description')} />
-        </Field>
-
-        <Field label="Image URL" error={errors.imageUrl?.message}>
-          <Input id="imageUrl" type="url" error={!!errors.imageUrl} {...register('imageUrl')} />
-          {/* Image preview */}
-          {imageUrl && !errors.imageUrl && (
-            <img
-              src={imageUrl}
-              alt="Preview"
-              className="mt-2 w-full max-w-xs aspect-[4/3] rounded-lg border border-border object-cover bg-surface-subtle"
-              onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-              onLoad={(e)  => { (e.currentTarget as HTMLImageElement).style.display = 'block'; }}
-            />
-          )}
-        </Field>
+        <BasicsSection layout={layout} register={register} errors={errors} />
+        <ImageSection layout={layout} control={control} errors={errors} loading={loading} />
       </section>
-
-      {/* ── Pricing ────────────────────────────────────────────────────── */}
-      <section className="flex flex-col gap-4">
-        <h2 className="text-sm font-semibold text-text uppercase tracking-wide">Pricing</h2>
-
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Original price (PKR)" error={errors.originalPrice?.message}>
-            <Input id="originalPrice" type="number" min={1} error={!!errors.originalPrice} {...register('originalPrice')} />
-          </Field>
-
-          <Field label="Deal price (PKR)" error={errors.dealPrice?.message}>
-            <Input id="dealPrice" type="number" min={1} error={!!errors.dealPrice} {...register('dealPrice')} />
-          </Field>
-        </div>
-
-        {/* Live discount preview */}
-        {pct > 0 && (
-          <p className="text-xs text-accent font-medium">-{pct}% discount</p>
-        )}
-        {dealPrice > 0 && originalPrice > 0 && dealPrice >= originalPrice && (
-          <p className="text-xs text-danger">Deal price must be less than original price.</p>
-        )}
-      </section>
-
-      {/* ── Inventory ──────────────────────────────────────────────────── */}
-      <section className="flex flex-col gap-4">
-        <h2 className="text-sm font-semibold text-text uppercase tracking-wide">Inventory</h2>
-
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Initial stock" error={errors.initialStock?.message}>
-            <Input id="initialStock" type="number" min={1} error={!!errors.initialStock} {...register('initialStock')} />
-          </Field>
-
-          <Field label="Per-customer limit" error={errors.perCustomerLimit?.message}>
-            <Input id="perCustomerLimit" type="number" min={1} error={!!errors.perCustomerLimit} {...register('perCustomerLimit')} />
-          </Field>
-        </div>
-
-        {/* Warning when limit exceeds stock */}
-        {perLimit > 0 && initialStock > 0 && perLimit > initialStock && (
-          <p className="text-xs text-warning">
-            Per-customer limit ({perLimit}) exceeds initial stock ({initialStock}).
-          </p>
-        )}
-
-        <Field label="Hold duration (minutes)" error={errors.holdMinutes?.message}>
-          <Input id="holdMinutes" type="number" min={1} error={!!errors.holdMinutes} {...register('holdMinutes')} />
-          <p className="text-xs text-text-subtle mt-1">
-            How long a customer has to complete payment after reserving.
-          </p>
-        </Field>
-      </section>
-
-      <Button type="submit" size="lg" loading={loading} className="self-start">
+      <PricingSection
+        layout={layout}
+        register={register}
+        errors={errors}
+        pct={pct}
+        savings={savings}
+        priceInvalidLive={priceInvalidLive}
+      />
+      <InventorySection
+        layout={layout}
+        register={register}
+        errors={errors}
+        initialStock={initialStock}
+        perLimit={perLimit}
+      />
+      <Button type="submit" size="lg" loading={loading} disabled={loading} className="self-start">
         {submitLabel}
       </Button>
     </form>
-  );
-}
-
-// ─── Field wrapper ────────────────────────────────────────────────────────────
-
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-text">{label}</label>
-      {children}
-      {error && <p className="text-xs text-danger">{error}</p>}
-    </div>
   );
 }

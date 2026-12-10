@@ -2,7 +2,6 @@
  * Deal meta list — per-customer limit, hold duration, start/end times.
  * design.md 8.12 key-value pattern, 10.3.
  */
-import { KeyValueList, type KeyValueItem } from '@/components/ui/key-value-list';
 import type { Deal } from '../../api';
 
 interface DealMetaProps {
@@ -22,23 +21,30 @@ function formatDatetime(iso: string): string {
 }
 
 export function DealMeta({ deal }: DealMetaProps) {
-  const items: KeyValueItem[] = [
+  const rows = [
     {
       label: 'Per-customer limit',
       value: `${deal.perCustomerLimit} unit${deal.perCustomerLimit !== 1 ? 's' : ''}`,
     },
     {
       label: 'Hold duration',
-      value: `You will have ${formatHoldDuration(deal.holdSeconds)} to pay after reserving`,
+      value: `${formatHoldDuration(deal.holdSeconds)} to pay`,
     },
+    ...(deal.goLiveAt ? [{ label: 'Goes live', value: formatDatetime(deal.goLiveAt) }] : []),
+    ...(deal.endAt    ? [{ label: 'Ends',      value: formatDatetime(deal.endAt) }]    : []),
   ];
 
-  if (deal.goLiveAt) {
-    items.push({ label: 'Goes live', value: formatDatetime(deal.goLiveAt) });
-  }
-  if (deal.endAt) {
-    items.push({ label: 'Ends', value: formatDatetime(deal.endAt) });
-  }
-
-  return <KeyValueList items={items} />;
+  return (
+    <dl className="flex flex-col">
+      {rows.map(({ label, value }) => (
+        <div
+          key={label}
+          className="flex items-baseline justify-between gap-4 py-2.5 border-b border-divider last:border-0"
+        >
+          <dt className="text-[13px] text-ink-muted shrink-0">{label}</dt>
+          <dd className="text-[13px] text-text-strong font-medium text-right tabular">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

@@ -63,6 +63,10 @@ Every module is built with this sequence. The numbers below match the step numbe
 | M6 | Staff reservations and ledger | M5 | 9 |
 | M7 | Admin users | M1 | 10 |
 | M8 | Resilience and integration | M2 to M7 | 11, 12, 13 |
+| M9 | Waitlist (Should) | M2, M3, M8 | 14 |
+| M10 | Staff analytics (Should) | M5, M6, M8 | 15 |
+| M9 | Waitlist (Should) | M2, M3, M8 | 14 |
+| M10 | Staff analytics (Should) | M5, M6, M8 | 15 |
 
 ```
 M0 --> M1 --> M2 --> M3 --> M4
@@ -70,7 +74,8 @@ M0 --> M1 --> M2 --> M3 --> M4
         +--> M5 --> M6
         |
         +--> M7
-M2..M7 --> M8
+M2..M7 --> M8 --> M9 (Should)
+                M5,M6 --> M10 (Should)
 ```
 
 M2 to M4 (customer) and M5 to M7 (staff) are independent after M1.
@@ -214,15 +219,16 @@ app/
 
 ## 6. Module M2: Deals (Customer)
 
-**Purpose:** let customers browse and inspect deals, with live stock and accurate countdowns.
-**Requirement IDs:** 7.3, 7.4 (view portion), CX-1, CX-2, CX-7, FE-POLL-1 to 3, FE-TIME-1 to 5, DEAL-5.
+**Purpose:** let customers browse and inspect deals, with live stock and accurate countdowns. When the SSE endpoint is available, polling is replaced by an `EventSource` connection transparently inside `useLiveDeals` / `useLiveDeal` (FE-POLL-5).
+**Requirement IDs:** 7.3, 7.4 (view portion), CX-1, CX-2, CX-7, FE-POLL-1 to 3, FE-POLL-5, FE-TIME-1 to 5, DEAL-5.
 
 ### 6.1 Files
 
 ```
 features/deals/
   api.ts              listDeals, getDeal
-  hooks.ts            useDeals, useDeal, useLiveDeals, useLiveDeal
+  hooks.ts            useDeals, useDeal, useLiveDeals, useLiveDeal,
+                      useDealEvents (SSE — M9 extension point)
   keys.ts             dealKeys.list(filters), dealKeys.detail(id)
   constants.ts        sort order, filter tabs
   components/customer/
@@ -608,7 +614,121 @@ docs/                      frontend README section, demo script, AI usage note e
 
 ---
 
-## 13. Cross-Module Contracts
+## 13. Module M9: Waitlist (Should)
+
+**Purpose:** let customers join a FIFO waitlist when a deal is sold out; deliver exclusive reserve offers in real time.
+**Requirement IDs:** 7.14, FE-POLL-5.
+**Prerequisite:** backend §16 (waitlist endpoints + worker jobs) deployed.
+
+### 13.1 Files
+
+```
+features/waitlist/
+  api.ts              joinWaitlist, leaveWaitlist, getWaitlistPosition,
+                      getWaitlistStaff
+  hooks.ts            useWaitlistPosition, useJoinWaitlistMutation,
+                      useLeaveWaitlistMutation, useWaitlistStaff
+  keys.ts             waitlistKeys.position(dealId), .staff(dealId)
+  components/
+                      WaitlistPanel        (sold-out deal detail panel)
+                      WaitlistOfferPanel   (offer countdown + Reserve button)
+                      WaitlistCard         (My reservations waitlist tab row)
+                      WaitlistStaffTable   (staff view)
+  pages/              (no new page — panels plug into existing pages)
+```
+
+### 13.2 Endpoints
+
+| Endpoint | Request | Success | Errors | Invalidates |
+|---|---|---|---|---|
+| `POST /deals/:id/waitlist` | none | `201 { entry }` | `400 INVALID_STATE`, `400 LIMIT_REACHED`, `409` | `waitlistKeys.position` |
+| `DELETE /deals/:id/waitlist` | none | `200` | `400 INVALID_STATE` | `waitlistKeys.position` |
+| `GET /deals/:id/waitlist/position` | none | `200 { position, … }` | `404` | — |
+| `GET /deals/:id/waitlist` (staff) | none | `200 { waitlist[] }` | `403` | — |
+
+### 13.3 Build steps
+
+1. **Contract.** `WaitlistEntry` fields (`position`, `status`, `offeredAt`, `offerExpiresAt`), status enum `WAITING | OFFERED | EXPIRED | CONVERTED | REMOVED`.
+2. **API, keys, hooks.** `useWaitlistPosition` polls every 10 s while `WAITING`, every 2 s while `OFFERED`. Switches to SSE event `waitlist.offered` when `useDealEvents` is wired (step 5).
+3. **`WaitlistPanel`.** Rendered on deal detail when `status === SOLD_OUT` and customer has no active reservation. States: not on list → Join button; `WAITING` → position + Leave; `OFFERED` → `WaitlistOfferPanel`; `CONVERTED` → hidden.
+4. **`WaitlistOfferPanel`.** Prominent countdown (`offerExpiresAt`), danger color under 60 s, "Reserve now" primary button (calls existing reserve flow). Counts as one intent — idempotency key applies.
+5. **SSE wiring.** Add `useDealEvents(dealId)` to `features/deals/hooks.ts`. Opens `EventSource` to `GET /deals/:id/events`. On `waitlist.offered` event: invalidate `waitlistKeys.position(dealId)`. Falls back to polling when connection fails. `useLiveDeals` / `useLiveDeal` consume `deal.updated` / `deal.live` / `deal.sold-out` / `deal.ended` events (replaces polling when SSE available).
+6. **My reservations — Waitlist tab.** New tab alongside existing tabs. Fetches `GET /deals/:id/waitlist/position` per deal. Renders `WaitlistCard` rows with status and actions.
+7. **Staff waitlist table.** On deal detail page (owner manager + admin only): collapsible "Waitlist" section using `useWaitlistStaff`.
+8. **Tests.** Unit: polling interval switching (10 s / 2 s / SSE); Component: all panel states; Playwright: join → worker offers → offer panel appears → reserve → `CONVERTED`.
+
+### 13.4 Tests
+
+| Level | Test |
+|---|---|
+| Unit | `useWaitlistPosition` polling intervals; SSE event dispatch |
+| Component | Panel states: not on list, waiting (position shown), offered (countdown), converted (hidden) |
+| E2E | Join waitlist on SOLD_OUT deal; cancel another reservation; offer appears without reload; reserve from offer; entry becomes CONVERTED |
+
+### 13.5 Done checklist
+
+- [ ] Join and leave work correctly on a SOLD_OUT deal.
+- [ ] Offer panel appears without page reload (via SSE or poll).
+- [ ] Reserve from offer creates exactly one reservation; entry becomes CONVERTED.
+- [ ] My reservations Waitlist tab shows all entries.
+- [ ] Staff can view the waitlist on their own deals.
+
+---
+
+## 14. Module M10: Staff Analytics (Should)
+
+**Purpose:** deal managers and admins review per-deal performance metrics with a date-range filter.
+**Requirement IDs:** 7.15.
+**Prerequisite:** backend §18 `GET /deals/:id/analytics` deployed.
+
+### 14.1 Files
+
+```
+features/analytics/
+  api.ts              getDealAnalytics(dealId, from, to)
+  hooks.ts            useAnalytics(dealId, from, to)
+  keys.ts             analyticsKeys.detail(dealId, from, to)
+  components/
+                      AnalyticsGrid        (12-metric responsive card grid)
+                      MetricCard           (single stat: label, value, sub-label)
+                      DateRangePicker      (from/to datetime-local + presets)
+  pages/              DealAnalyticsPage    (/staff/deals/:id/analytics)
+```
+
+### 14.2 Endpoint
+
+| Endpoint | Params | Success | Errors |
+|---|---|---|---|
+| `GET /deals/:id/analytics` | `?from=<ISO>&to=<ISO>` | `200 { analytics }` | `400`, `403`, `404` |
+
+### 14.3 Build steps
+
+1. **Contract.** Confirm analytics response shape (12 fields), rate fields are fractions (0–1) — multiply by 100 for display.
+2. **API, keys, hook.** `useAnalytics(dealId, { from, to })` with `staleTime: 60s`. Refetches when `from` or `to` changes.
+3. **Route and navigation.** Add `/staff/deals/:id/analytics` to router. Add "Analytics" link on deal detail page next to Ledger link — visible only when `actions.has('viewLedger')` (same access rule).
+4. **`DateRangePicker`.** Two `datetime-local` inputs (from / to). Presets: "Last hour", "Today", "All time". Changing either calls `setFrom` / `setTo` which triggers hook refetch. Defaults: `from = deal.goLiveAt ?? deal.createdAt`, `to = now`.
+5. **`MetricCard`.** Reusable component: large tabular number, label below, optional sub-label (e.g. percentage). Variants: neutral, success (conversion rate), danger (failure rate).
+6. **`AnalyticsGrid`.** 3-column desktop, 2-column tablet, 1-column mobile. Cards: Total reservations, Confirmed + conversion %, Cancelled, Expired + expired-hold %, Payment failures + failure %, Time to sell out, Avg hold used, Waitlist conversions (hidden when 0), Revenue confirmed, Revenue potential.
+7. **States.** Loading: grid of `MetricCard` skeletons. Empty ("No reservations in this period"): centered empty state inside the grid container. Error: `ErrorState` with retry.
+
+### 14.4 Tests
+
+| Level | Test |
+|---|---|
+| Unit | Rate display (fraction → percent); `timeToSellOutSeconds` → duration string; `null` → "Not sold out" |
+| Component | Loading skeletons; populated grid; empty state; waitlist row hidden when 0 |
+| E2E | Open analytics after reserve + pay; assert confirmed count ≥ 1; change date range to exclude the event; assert count = 0 |
+
+### 14.5 Done checklist
+
+- [ ] Analytics page accessible via deal detail link for owner manager and admin only.
+- [ ] Date range change refetches without full page reload.
+- [ ] All metrics match ledger and reservation counts after a load test.
+- [ ] Waitlist conversions row hidden when count is 0.
+
+---
+
+## 15. Cross-Module Contracts
 
 These are the shared touchpoints. Changing one requires updating every module that uses it.
 
@@ -617,13 +737,15 @@ These are the shared touchpoints. Changing one requires updating every module th
 | `getDealActions(deal, user)` | M0 `lib/status.ts` | M5 table, detail and menus |
 | `useIdempotentAction` | M0 | M3 reserve, M4 pay |
 | `Countdown` and `useCountdown` | M0 | M2 cards and detail, M3 rows, M4 checkout, M5 detail |
-| `useLiveDeal(s)` | M2 | M3 reserve panel, M5 detail |
+| `useLiveDeal(s)` | M2 | M3 reserve panel, M5 detail, M9 waitlist panel (SSE upgrade) |
 | `reservationKeys` | M3 | M4 polling and invalidation, M5 recent reservations, M6 staff list |
-| `dealKeys` | M2 | M3 and M4 invalidation, M5 mutations |
+| `dealKeys` | M2 | M3 and M4 invalidation, M5 mutations, M9 waitlist position |
 | `CancelReservationDialog` | M3 | M4 checkout |
 | `lib/errors.ts` | M0 | Every module |
-| Money helpers | M0 | M2, M3, M4, M5, M6 |
+| Money helpers | M0 | M2, M3, M4, M5, M6, M10 |
 | Session (`useSession`) | M1 | M5 (`ownerId` filter), M7 (own-row protection), guards everywhere |
+| `waitlistKeys` | M9 | M9 position hook |
+| `analyticsKeys` | M10 | M10 analytics hook |
 
 ### 13.1 Query invalidation summary
 
@@ -640,7 +762,7 @@ These are the shared touchpoints. Changing one requires updating every module th
 
 ---
 
-## 14. Module Tracker
+## 16. Module Tracker
 
 | Module | Branch | Steps done | Tests | Closed |
 |---|---|---|---|---|
@@ -653,6 +775,8 @@ These are the shared touchpoints. Changing one requires updating every module th
 | M6 Staff reservations and ledger | `fe/module-ledger` | 0 / 9 | | [ ] |
 | M7 Admin users | `fe/module-users` | 0 / 9 | | [ ] |
 | M8 Resilience and integration | `fe/module-integration` | 0 / 12 | | [ ] |
+| M9 Waitlist (Should) | `fe/module-waitlist` | 0 / 8 | | [ ] |
+| M10 Staff analytics (Should) | `fe/module-analytics` | 0 / 7 | | [ ] |
 
 ---
 

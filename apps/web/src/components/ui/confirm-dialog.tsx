@@ -1,7 +1,11 @@
 import { type ReactNode } from 'react';
 import {
-  Dialog, DialogContent, DialogHeader, DialogFooter,
-  DialogTitle, DialogDescription,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
 } from './dialog';
 import { Button } from './button';
 

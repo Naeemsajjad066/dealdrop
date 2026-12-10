@@ -5,11 +5,14 @@ import { checkOrigin } from '../../middleware/origin.js';
 import { requireAdmin } from '../../policies/user.policy.js';
 import { requireDealManager, requireDealOwnership } from '../../policies/deal.policy.js';
 import {
+  listDealsSchema,
   createDealSchema,
   updateDealSchema,
   scheduleDealSchema,
   dealIdSchema,
   adjustStockSchema,
+  dealLedgerSchema,
+  dealAnalyticsSchema,
 } from './deals.schemas.js';
 import {
   listDeals,
@@ -23,6 +26,7 @@ import {
   adjustStock,
   getDealLedger,
   getDealReconciliation,
+  getDealAnalytics,
 } from './deals.controller.js';
 
 const router = Router();
@@ -60,7 +64,7 @@ const router = Router();
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  */
-router.get('/', requireAuth, listDeals);
+router.get('/', requireAuth, validate(listDealsSchema), listDeals);
 
 /**
  * @swagger
@@ -485,6 +489,7 @@ router.post(
 router.get(
   '/:id/ledger',
   requireAuth,
+  validate(dealLedgerSchema),
   requireDealOwnership(),
   getDealLedger
 );
@@ -523,6 +528,60 @@ router.get(
   requireAuth,
   requireDealOwnership(),
   getDealReconciliation
+);
+
+/**
+ * @swagger
+ * /deals/{id}/analytics:
+ *   get:
+ *     summary: Per-deal performance analytics
+ *     description: >
+ *       Returns conversion rate, expired-hold rate, payment failure rate,
+ *       revenue figures and time-to-sell-out for a deal.
+ *       Accessible by ADMIN or the owning DEAL_MANAGER.
+ *       Date range defaults to full deal lifetime when omitted.
+ *     tags: [Deals]
+ *     parameters:
+ *       - $ref: '#/components/parameters/DealId'
+ *       - name: from
+ *         in: query
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start of range (ISO 8601, defaults to deal createdAt)
+ *       - name: to
+ *         in: query
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End of range (ISO 8601, defaults to now)
+ *     responses:
+ *       200:
+ *         description: Analytics object
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 analytics:
+ *                   type: object
+ *       400:
+ *         $ref: '#/components/responses/ValidationError'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ */
+router.get(
+  '/:id/analytics',
+  requireAuth,
+  validate(dealAnalyticsSchema),
+  requireDealOwnership(),
+  getDealAnalytics
 );
 
 export default router;

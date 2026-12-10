@@ -1,56 +1,163 @@
-/* DealDrop Design Tokens — matches design.md section 4 */
+/* ============================================================
+   DealDrop Design Tokens — Gypsum / Prussian / Traffic Orange
+   Source of truth: color-systems.md
+   ============================================================ */
 
 :root {
-  --bg: #FAFAF8;
-  --surface: #FFFFFF;
-  --surface-subtle: #F3F3F0;
-  --surface-inset: #ECECE8;
-  --border: #E3E3DE;
-  --border-strong: #CFCFC8;
-  --text: #171715;
-  --text-muted: #5E5E57;
-  --text-subtle: #8B8B83;
-  --ink: #171715;
-  --ink-contrast: #FFFFFF;
-  --accent: #1F4FD8;
-  --accent-subtle: #E9EEFC;
-  --success: #1B7A48;
+  color-scheme: light;
+  /* ---- 60% Gypsum (canvas) ---- */
+  --bg:            #ECE8E0;   /* page background */
+  --bg-sunken:     #E2DDD3;   /* wells, table header on light, code blocks */
+  --surface:       #F5F2EC;   /* cards, panels, dropdowns, modals */
+  --surface-raise: #FFFFFF;   /* inputs, popovers, highest elevation */
+  --divider:       #D6D0C4;   /* decorative hairlines, card borders */
+  --border-input:  #6B7686;   /* form control borders (3:1+ against bg) */
+  --border-card-hover: #6B7686;
+
+  /* ---- 30% Prussian (structure + ink) ---- */
+  --navy-900: #0F1B2D;   /* strongest ink, text on orange */
+  --navy-800: #162840;   /* deep sections, footer, dark cards */
+  --navy-700: #213A5C;   /* BRAND NAVY: navbar, sidebar, headings, secondary btn */
+  --navy-600: #2C4A73;   /* hover on navy surfaces, selected row on navy */
+  --ink-body:  #3F4F66;  /* body paragraphs on gypsum */
+  --ink-muted: #556277;  /* captions, helper text, placeholders */
+  --navy-300:  #9FB3CC;  /* muted text ON navy surfaces */
+  --navy-100:  #DCE3EC;  /* navy tint fill for neutral chips, hover on light rows */
+
+  /* ---- Semantic text & surface aliases (theme-aware) ---- */
+  --text-strong:    var(--navy-900);
+  --text-body:      var(--ink-body);
+  --text-secondary: var(--ink-muted);
+  --text-tertiary:  var(--ink-muted);
+  --on-navy:        #ECE8E0; /* gypsum text on navy/dark surfaces in both themes */
+
+  /* ---- Sidebar (navy in light, --surface in dark) ---- */
+  --sidebar-bg:     var(--navy-700);
+  --sidebar-hover:  var(--navy-600);
+  --sidebar-border: rgba(236, 232, 224, 0.12);
+  --sidebar-muted:  var(--navy-300);
+
+  /* ---- 10% Orange (accent) ---- */
+  --accent:         #FF5F00;  /* primary CTA fill, focus ring, active indicator */
+  --accent-hover:   #E65500;
+  --accent-press:   #CC4C00;
+  --accent-ink:     #AD3F00;  /* orange TEXT/links/icons on light backgrounds */
+  --accent-text:    var(--accent-ink);
+  --link:           var(--accent-ink);
+  --rule-strong:    var(--navy-700);
+  --well:           var(--bg-sunken);
+  --dialog-title:   var(--navy-700);
+  --section-heading: var(--navy-700);
+  --copy-btn-border: var(--navy-700);
+  --scrollbar-thumb: rgba(159, 179, 204, 0.6);
+  --accent-on-dark: #FF7A2E;  /* orange text/icons on navy backgrounds */
+  --accent-tint:    #FFE9DB;  /* soft badge / highlight background */
+  --on-accent:      #0F1B2D;  /* text on orange fill — never white */
+
+  /* ---- Semantic (muted so orange stays loudest) ---- */
+  --success: #1F7A4D;   /* use on --surface / --surface-raise only */
+  --warning: #8A5A00;
+  --danger:  #B3261E;
+  --info:    #213A5C;   /* reuse brand navy */
+
   --success-subtle: #E5F2EA;
-  --warning: #9A5B00;
   --warning-subtle: #FBF0DC;
-  --danger: #B93A24;
-  --danger-subtle: #FAE9E5;
+  --danger-subtle:  #FAE9E5;
+  --accent-subtle:  #FFE9DB;  /* alias of accent-tint for semantic use */
+  --info-subtle:    #DCE3EC;  /* navy-100 */
 
-  /* Shape */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  /* ---- Shape ---- */
+  --radius-sm:   4px;    /* tight internals, inline chips */
+  --radius-md:   10px;   /* buttons, inputs, selects */
+  --radius-lg:   12px;   /* cards, modals, drawers */
+  --radius-full: 999px;  /* badges, pills */
 
-  /* Shadow — only for floating layers */
-  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.08);
+  /* ---- Elevation (navy-tinted, no pure black) ---- */
+  /* Prefer 1px --divider border for cards; use shadow only for floating layers */
+  --shadow-xs:    0 1px 2px rgba(15, 27, 45, 0.08);
+  --shadow-sm:    0 1px 2px rgba(15, 27, 45, 0.08), 0 4px 12px rgba(15, 27, 45, 0.06);
+  --shadow-float: 0 4px 16px rgba(15, 27, 45, 0.12), 0 1px 4px rgba(15, 27, 45, 0.08);
+  --shadow-modal: 0 8px 32px rgba(15, 27, 45, 0.18), 0 2px 8px rgba(15, 27, 45, 0.10);
+  --shadow-dialog: 0 24px 64px rgba(15, 27, 45, 0.28), 0 4px 12px rgba(15, 27, 45, 0.12);
+
+  /* ---- Focus ---- */
+  --focus-ring: 0 0 0 3px rgba(255, 95, 0, 0.45);
+
+  /* ---- Motion ---- */
+  --duration-fast:   150ms;
+  --duration-base:   200ms;
+  --duration-slow:   250ms;
+  --ease-out:        cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ---- Scrim (modal/drawer overlay) ---- */
+  --scrim: rgba(15, 27, 45, 0.55);
 }
 
+/* Dark theme — Gypsum / Prussian / Traffic Orange dark tokens */
 [data-theme="dark"] {
-  --bg: #0F0F0E;
-  --surface: #171716;
-  --surface-subtle: #1F1F1D;
-  --surface-inset: #292926;
-  --border: #2B2B28;
-  --border-strong: #3C3C38;
-  --text: #F3F3EF;
-  --text-muted: #A6A69E;
-  --text-subtle: #7A7A73;
-  --ink: #F3F3EF;
-  --ink-contrast: #171715;
-  --accent: #7C9BF2;
-  --accent-subtle: #1B2440;
-  --success: #4DB57F;
-  --success-subtle: #16291F;
-  --warning: #E0A24B;
-  --warning-subtle: #2E2412;
-  --danger: #E8705A;
-  --danger-subtle: #341B16;
+  color-scheme: dark;
+  --bg:            #0F1B2D;
+  --bg-sunken:     #0A1220;
+  --surface:       #162840;
+  --surface-raise: #213A5C;
+  --divider:       rgba(236, 232, 224, 0.12);
+  --border-input:  #7F93AE;
+  --border-card-hover: rgba(236, 232, 224, 0.24);
 
-  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.5);
+  --text-strong:    #ECE8E0;
+  --text-body:      #ECE8E0;
+  --text-secondary: #9FB3CC;
+  --text-tertiary:  #8497B3;
+  --on-navy:        #ECE8E0;
+
+  --sidebar-bg:     var(--surface);
+  --sidebar-hover:  var(--surface-raise);
+  --sidebar-border: var(--divider);
+  --sidebar-muted:  var(--text-secondary);
+
+  /* Keep navy ramp dark-compatible — never use light tints as backgrounds */
+  --navy-900: #ECE8E0;
+  --navy-800: #162840;
+  --navy-700: #213A5C;
+  --navy-600: #2C4A73;
+  --ink-body:  #ECE8E0;
+  --ink-muted: #9FB3CC;
+  --navy-300:  #9FB3CC;
+  --navy-100:  #213A5C;
+
+  --accent:         #FF5F00;
+  --accent-hover:   #E65500;
+  --accent-press:   #CC4C00;
+  --accent-ink:     #FF7A2E;
+  --accent-text:    #FF7A2E;
+  --link:           var(--accent-text);
+  --rule-strong:    rgba(236, 232, 224, 0.32);
+  --well:           var(--bg);
+  --dialog-title:   var(--text-strong);
+  --section-heading: var(--text-secondary);
+  --copy-btn-border: rgba(236, 232, 224, 0.2);
+  --scrollbar-thumb: rgba(236, 232, 224, 0.25);
+  --accent-on-dark: #FF7A2E;
+  --accent-tint:    rgba(255, 122, 46, 0.14);
+  --on-accent:      #0F1B2D;
+
+  --success: #4CC38A;
+  --warning: #F2B84B;
+  --danger:  #FF8A80;
+  --info:    #9FB3CC;
+
+  --success-subtle: rgba(76, 195, 138, 0.14);
+  --warning-subtle: rgba(242, 184, 75, 0.14);
+  --danger-subtle:  rgba(255, 138, 128, 0.14);
+  --accent-subtle:  rgba(255, 122, 46, 0.14);
+  --info-subtle:    #213A5C;
+
+  /* Shadows replaced with 1px --divider borders in dark mode */
+  --shadow-xs:    none;
+  --shadow-sm:    none;
+  --shadow-float: none;
+  --shadow-modal: none;
+  --shadow-dialog: none;
+
+  --scrim: rgba(8, 14, 24, 0.65);
 }

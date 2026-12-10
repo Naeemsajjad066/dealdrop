@@ -1,57 +1,33 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { Link } from 'react-router-dom';
 import { AuthLayout } from '@/app/layouts/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { useRegisterMutation } from '../hooks';
-import { registerSchema, type RegisterInput } from '../schemas';
-import { getErrorMessage, isErrorCode } from '@/lib/errors';
+import { ROUTES } from '@/constants/routes.constants';
+import { AuthFormField } from '../components/AuthFormField';
+import { useRegisterForm } from '../hooks/useRegisterForm';
 
 export function RegisterPage() {
-  const navigate = useNavigate();
-  const { mutate, isPending } = useRegisterMutation();
-  const [formError, setFormError] = useState<string | null>(null);
-
   const {
     register,
-    handleSubmit,
-    setError,
     formState: { errors },
-  } = useForm<RegisterInput>({
-    resolver: zodResolver(registerSchema),
-  });
-
-  function onSubmit(data: RegisterInput) {
-    setFormError(null);
-    mutate(
-      { name: data.name, email: data.email, password: data.password },
-      {
-        onSuccess: () => {
-          navigate('/', { replace: true });
-        },
-        onError: (err) => {
-          if (isErrorCode(err, 'CONFLICT')) {
-            setError('email', { message: 'That email is already registered.' });
-          } else {
-            setFormError(getErrorMessage(err));
-          }
-        },
-      },
-    );
-  }
+    isPending,
+    formError,
+    submitHandler,
+  } = useRegisterForm();
 
   return (
     <AuthLayout>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+      <form onSubmit={submitHandler} noValidate className="flex flex-col gap-5">
         <div>
-          <h1 className="text-xl font-semibold text-text">Create account</h1>
-          <p className="mt-1 text-sm text-text-muted">
+          <h1 className="text-2xl font-semibold text-navy-700 leading-[1.2] tracking-[-0.02em]">
+            Create account
+          </h1>
+          <p className="mt-1 text-sm text-ink-muted">
             Already have an account?{' '}
-            <Link to="/login" className="text-accent hover:underline">Sign in</Link>
+            <Link to={ROUTES.LOGIN} className="text-accent-ink hover:underline">
+              Sign in
+            </Link>
           </p>
         </div>
 
@@ -61,9 +37,7 @@ export function RegisterPage() {
           </Alert>
         )}
 
-        {/* Name */}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="name" required>Full name</Label>
+        <AuthFormField id="name" label="Full name" errorMessage={errors.name?.message}>
           <Input
             id="name"
             type="text"
@@ -73,14 +47,14 @@ export function RegisterPage() {
             aria-describedby={errors.name ? 'name-error' : undefined}
             {...register('name')}
           />
-          {errors.name && (
-            <p id="name-error" className="text-xs text-danger" role="alert">{errors.name.message}</p>
-          )}
-        </div>
+        </AuthFormField>
 
-        {/* Email */}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="email" required>Email</Label>
+        <AuthFormField
+          id="email"
+          label="Email"
+          errorId="reg-email-error"
+          errorMessage={errors.email?.message}
+        >
           <Input
             id="email"
             type="email"
@@ -90,14 +64,14 @@ export function RegisterPage() {
             aria-describedby={errors.email ? 'reg-email-error' : undefined}
             {...register('email')}
           />
-          {errors.email && (
-            <p id="reg-email-error" className="text-xs text-danger" role="alert">{errors.email.message}</p>
-          )}
-        </div>
+        </AuthFormField>
 
-        {/* Password */}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password" required>Password</Label>
+        <AuthFormField
+          id="password"
+          label="Password"
+          errorId="reg-password-error"
+          errorMessage={errors.password?.message}
+        >
           <Input
             id="password"
             type="password"
@@ -107,14 +81,14 @@ export function RegisterPage() {
             aria-describedby={errors.password ? 'reg-password-error' : undefined}
             {...register('password')}
           />
-          {errors.password && (
-            <p id="reg-password-error" className="text-xs text-danger" role="alert">{errors.password.message}</p>
-          )}
-        </div>
+        </AuthFormField>
 
-        {/* Confirm password */}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="confirmPassword" required>Confirm password</Label>
+        <AuthFormField
+          id="confirmPassword"
+          label="Confirm password"
+          errorId="confirm-error"
+          errorMessage={errors.confirmPassword?.message}
+        >
           <Input
             id="confirmPassword"
             type="password"
@@ -124,12 +98,9 @@ export function RegisterPage() {
             aria-describedby={errors.confirmPassword ? 'confirm-error' : undefined}
             {...register('confirmPassword')}
           />
-          {errors.confirmPassword && (
-            <p id="confirm-error" className="text-xs text-danger" role="alert">{errors.confirmPassword.message}</p>
-          )}
-        </div>
+        </AuthFormField>
 
-        <Button type="submit" className="w-full" loading={isPending}>
+        <Button type="submit" variant="secondary" className="w-full" loading={isPending}>
           Create account
         </Button>
       </form>

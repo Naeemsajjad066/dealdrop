@@ -1,4 +1,4 @@
-import { prisma } from '@dealdrop/db';
+import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
 
 const PAYMENT_URL      = process.env.PAYMENT_URL      ?? 'http://localhost:4000';
 const PAYMENT_GRACE_MS = Number(process.env.PAYMENT_GRACE_MS ?? 60000);
@@ -127,13 +127,10 @@ async function applyResult(
       return;
     }
 
-    // Lock deal → lock reservation (required lock order)
-    await tx.deal.findUnique({ where: { id: dealId }, select: { id: true } });
+    // Lock deal → lock reservation (FOR UPDATE, required lock order)
+    const lockedDeal = await lockDeal(tx, dealId);
 
-    const reservation = await tx.reservation.findUnique({
-      where: { id: reservationId },
-      select: { id: true, status: true, expiresAt: true, quantity: true, dealId: true },
-    });
+    const reservation = await lockReservation(tx, reservationId);
 
     if (!reservation) return;
 
@@ -173,11 +170,11 @@ async function applyResult(
         await tx.reservationEvent.create({
           data: { reservationId, actorId: null, fromStatus: 'PAYMENT_PENDING', toStatus: 'EXPIRED' },
         });
-        const deal = await tx.deal.findUnique({ where: { id: dealId }, select: { availableStock: true } });
-        if (deal) {
+        // Use the already-locked deal stock — no second read needed
+        if (lockedDeal) {
           await tx.deal.update({
             where: { id: dealId },
-            data: { availableStock: deal.availableStock + reservation.quantity },
+            data: { availableStock: lockedDeal.availableStock + reservation.quantity },
           });
         }
         await tx.stockLedger.create({

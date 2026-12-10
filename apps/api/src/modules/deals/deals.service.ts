@@ -40,32 +40,157 @@ const dealStatusSelect = {
 
 export class DealsService {
   /**
-   * List all deals
-   * @param status - Optional filter by status
+   * List deals with optional filtering, search, sorting, pagination, counts,
+   * and per-deal reservation stock breakdown.
    */
-  async listDeals(status?: DealStatus, isStaff = false) {
+  async listDeals(options: {
+    status?: DealStatus;
+    q?: string;
+    owner?: 'all' | 'mine';
+    sortBy?: 'schedule' | 'price' | 'stock' | 'createdAt';
+    sortDir?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+    userId?: string;
+    isStaff?: boolean;
+  } = {}) {
+    const {
+      status,
+      q,
+      owner = 'all',
+      sortBy = 'createdAt',
+      sortDir = 'desc',
+      page,
+      limit,
+      userId,
+      isStaff = false,
+    } = options;
+
+    const emptyCounts: Record<'all' | DealStatus, number> = {
+      all: 0,
+      DRAFT: 0,
+      SCHEDULED: 0,
+      LIVE: 0,
+      SOLD_OUT: 0,
+      ENDED: 0,
+    };
+
     // Customers can never see DRAFT deals — block explicit ?status=DRAFT too
     if (!isStaff && status === 'DRAFT') {
-      return [];
+      return {
+        deals: [],
+        pagination: { page: page ?? 1, limit: limit ?? 0, total: 0, totalPages: 1 },
+        counts: emptyCounts,
+      };
     }
 
-    const where: { status?: DealStatus | { not: DealStatus } } = status
-      ? { status }
-      : isStaff
-        ? {}
-        : { status: { not: 'DRAFT' } };
+    const baseWhere: Record<string, unknown> = {};
+    if (!isStaff) {
+      baseWhere.status = { not: 'DRAFT' };
+    }
+    if (owner === 'mine' && userId) {
+      baseWhere.ownerId = userId;
+    }
+    if (q && q.trim()) {
+      baseWhere.title = { contains: q.trim(), mode: 'insensitive' };
+    }
 
-    return prisma.deal.findMany({
+    const groupedCounts = await prisma.deal.groupBy({
+      by: ['status'],
+      where: baseWhere,
+      _count: { _all: true },
+    });
+
+    const counts = { ...emptyCounts };
+    for (const row of groupedCounts) {
+      counts[row.status] = row._count._all;
+      counts.all += row._count._all;
+    }
+
+    const where: Record<string, unknown> = status
+      ? { ...baseWhere, status }
+      : baseWhere;
+
+    const orderBy =
+      sortBy === 'price'
+        ? [{ dealPrice: sortDir }, { createdAt: 'desc' as const }]
+        : sortBy === 'stock'
+          ? [{ availableStock: sortDir }, { createdAt: 'desc' as const }]
+          : sortBy === 'schedule'
+            ? [{ goLiveAt: sortDir }, { createdAt: 'desc' as const }]
+            : [{ createdAt: sortDir }];
+
+    const isPaginated = page !== undefined || limit !== undefined;
+    const effectiveLimit = isPaginated ? (limit ?? 20) : undefined;
+    const effectivePage = isPaginated ? (page ?? 1) : 1;
+    const skip = isPaginated && effectiveLimit ? (effectivePage - 1) * effectiveLimit : undefined;
+
+    const rows = await prisma.deal.findMany({
       where,
       select: dealSelect,
-      orderBy: { createdAt: 'desc' },
+      orderBy,
+      ...(skip !== undefined ? { skip } : {}),
+      ...(effectiveLimit !== undefined ? { take: effectiveLimit } : {}),
     });
+
+    const dealIds = rows.map((d) => d.id);
+    const stockStats = new Map<string, { confirmedUnits: number; heldUnits: number }>();
+
+    if (dealIds.length > 0) {
+      const agg = await prisma.reservation.groupBy({
+        by: ['dealId', 'status'],
+        where: {
+          dealId: { in: dealIds },
+          status: { in: ['CONFIRMED', 'HELD', 'PAYMENT_PENDING'] },
+        },
+        _sum: { quantity: true },
+      });
+
+      for (const entry of agg) {
+        const current = stockStats.get(entry.dealId) ?? { confirmedUnits: 0, heldUnits: 0 };
+        const qty = entry._sum.quantity ?? 0;
+        if (entry.status === 'CONFIRMED') {
+          current.confirmedUnits += qty;
+        } else {
+          current.heldUnits += qty;
+        }
+        stockStats.set(entry.dealId, current);
+      }
+    }
+
+    const deals = rows.map((d) => {
+      const stats = stockStats.get(d.id) ?? { confirmedUnits: 0, heldUnits: 0 };
+      return {
+        ...d,
+        confirmedUnits: stats.confirmedUnits,
+        heldUnits: stats.heldUnits,
+      };
+    });
+
+    const total = status ? counts[status] : counts.all;
+    const totalPages = effectiveLimit ? Math.max(1, Math.ceil(total / effectiveLimit)) : 1;
+
+    return {
+      deals,
+      pagination: {
+        page: effectivePage,
+        limit: effectiveLimit ?? total,
+        total,
+        totalPages,
+      },
+      counts,
+    };
   }
 
   /**
-   * Get a single deal by ID
+   * Get a single deal by ID.
+   * Attaches server-calculated reservation metrics when requested by ADMIN
+   * or the owning DEAL_MANAGER.
    */
-  async getDealById(id: string) {
+  async getDealById(
+    id: string,
+    viewer?: { userId: string; userRole: string },
+  ) {
     const deal = await prisma.deal.findUnique({
       where: { id },
       select: dealSelect,
@@ -75,7 +200,78 @@ export class DealsService {
       throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
     }
 
-    return deal;
+    const canViewMetrics =
+      viewer &&
+      (viewer.userRole === 'ADMIN' ||
+        (viewer.userRole === 'DEAL_MANAGER' && deal.ownerId === viewer.userId));
+
+    // Always compute net admin adjustments — needed by customer StockBar to show
+    // correct "X of Y left" denominator when admin has added units after creation.
+    const adjustmentsAgg = await prisma.stockLedger.aggregate({
+      where: { dealId: id, type: 'ADMIN_ADJUSTMENT' },
+      _sum: { delta: true },
+    });
+    const netAdjustments = adjustmentsAgg._sum.delta ?? 0;
+
+    if (!canViewMetrics) {
+      return { ...deal, netAdjustments };
+    }
+
+    const reservations = await prisma.reservation.findMany({
+      where: { dealId: id },
+      select: {
+        status: true,
+        quantity: true,
+        unitPrice: true,
+      },
+    });
+
+    let unitsSold = 0;
+    let heldUnits = 0;
+    let confirmedValue = 0;
+    const outcomes = {
+      confirmed: 0,
+      held: 0,
+      processing: 0,
+      cancelled: 0,
+      expired: 0,
+      totalReservations: reservations.length,
+    };
+
+    for (const r of reservations) {
+      switch (r.status) {
+        case 'CONFIRMED':
+          outcomes.confirmed += 1;
+          unitsSold += r.quantity;
+          confirmedValue += r.unitPrice * r.quantity;
+          break;
+        case 'HELD':
+          outcomes.held += 1;
+          heldUnits += r.quantity;
+          break;
+        case 'PAYMENT_PENDING':
+          outcomes.processing += 1;
+          heldUnits += r.quantity;
+          break;
+        case 'CANCELLED':
+          outcomes.cancelled += 1;
+          break;
+        case 'EXPIRED':
+          outcomes.expired += 1;
+          break;
+      }
+    }
+
+    return {
+      ...deal,
+      netAdjustments,
+      metrics: {
+        unitsSold,
+        heldUnits,
+        confirmedValue,
+        outcomes,
+      },
+    };
   }
 
   /**
@@ -408,21 +604,27 @@ export class DealsService {
    * Get stock ledger for a deal
    * Returns all ledger entries ordered by time
    */
-  async getLedger(dealId: string) {
+  /**
+   * Get stock ledger for a deal with server-calculated running stock
+   * (`stockBefore` / `stockAfter`) across full chronological history,
+   * stable ordering (`createdAt ASC, id ASC`), `reservationId`, and optional pagination.
+   */
+  async getLedger(dealId: string, options: { page?: number; limit?: number } = {}) {
     const deal = await prisma.deal.findUnique({
       where: { id: dealId },
-      select: { id: true },
+      select: { id: true, title: true, initialStock: true },
     });
 
     if (!deal) {
       throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
     }
 
-    return prisma.stockLedger.findMany({
+    const allEntries = await prisma.stockLedger.findMany({
       where: { dealId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
+        reservationId: true,
         type: true,
         quantity: true,
         delta: true,
@@ -432,11 +634,51 @@ export class DealsService {
         reservation: { select: { id: true, status: true } },
       },
     });
+
+    let running = deal.initialStock;
+    const withRunning = allEntries.map((entry) => {
+      const stockBefore = running;
+      const stockAfter = running + entry.delta;
+      running = stockAfter;
+      return {
+        ...entry,
+        stockBefore,
+        stockAfter,
+      };
+    });
+
+    const total = withRunning.length;
+    const isPaginated = options.page !== undefined || options.limit !== undefined;
+    const effectiveLimit = isPaginated ? (options.limit ?? 25) : total;
+    const effectivePage = isPaginated ? (options.page ?? 1) : 1;
+
+    const ledger = isPaginated
+      ? withRunning.slice(
+          (effectivePage - 1) * effectiveLimit,
+          effectivePage * effectiveLimit,
+        )
+      : withRunning;
+
+    const totalPages = isPaginated && effectiveLimit > 0
+      ? Math.max(1, Math.ceil(total / effectiveLimit))
+      : 1;
+
+    return {
+      ledger,
+      dealTitle: deal.title,
+      pagination: {
+        page: effectivePage,
+        limit: effectiveLimit,
+        total,
+        totalPages,
+      },
+    };
   }
 
   /**
-   * Reconciliation report for a deal
-   * Proves: initialStock + SUM(delta) === availableStock
+   * Reconciliation report for a deal.
+   * Independently derives expected stock, held units, sold units, and adjustments
+   * from stock_ledger and compares with stored deal.availableStock.
    */
   async getReconciliation(dealId: string) {
     const deal = await prisma.deal.findUnique({
@@ -457,14 +699,33 @@ export class DealsService {
     const ledgerTotals = await prisma.stockLedger.groupBy({
       by: ['type'],
       where: { dealId },
-      _sum: { delta: true },
+      _sum: { delta: true, quantity: true },
       _count: { id: true },
     });
 
     const totalDelta = ledgerTotals.reduce(
       (sum, entry) => sum + (entry._sum.delta ?? 0),
-      0
+      0,
     );
+
+    const qtyByType = new Map<string, number>();
+    const deltaByType = new Map<string, number>();
+    for (const entry of ledgerTotals) {
+      qtyByType.set(entry.type, entry._sum.quantity ?? 0);
+      deltaByType.set(entry.type, entry._sum.delta ?? 0);
+    }
+
+    const reservedQty = qtyByType.get('RESERVE') ?? 0;
+    const confirmedQty = qtyByType.get('CONFIRM') ?? 0;
+    const releasedQty = qtyByType.get('RELEASE') ?? 0;
+    const expiredQty = qtyByType.get('EXPIRE') ?? 0;
+
+    const heldFromLedger = Math.max(
+      0,
+      reservedQty - confirmedQty - releasedQty - expiredQty,
+    );
+    const soldFromLedger = confirmedQty;
+    const adjustmentsNet = deltaByType.get('ADMIN_ADJUSTMENT') ?? 0;
 
     const expectedStock = deal.initialStock + totalDelta;
     const balanced = expectedStock === deal.availableStock;
@@ -475,6 +736,9 @@ export class DealsService {
       status: deal.status,
       initialStock: deal.initialStock,
       availableStock: deal.availableStock,
+      heldFromLedger,
+      soldFromLedger,
+      adjustmentsNet,
       totalDelta,
       expectedStock,
       balanced,
@@ -485,6 +749,128 @@ export class DealsService {
       })),
     };
   }
+  /**
+   * GET /deals/:id/analytics — per-deal performance metrics.
+   * Accessible by ADMIN or the owning DEAL_MANAGER.
+   */
+  async getAnalytics(dealId: string, from?: string, to?: string) {
+    const deal = await prisma.deal.findUnique({
+      where: { id: dealId },
+      select: { id: true, title: true, goLiveAt: true, createdAt: true, initialStock: true },
+    });
+
+    if (!deal) {
+      throw new AppError(ErrorCodes.NOT_FOUND, 'Deal not found', 404);
+    }
+
+    // Date range — defaults: from = deal createdAt, to = now
+    const fromDate = from ? new Date(from) : deal.createdAt;
+    const toDate   = to   ? new Date(to)   : new Date();
+
+    const whereReservation = {
+      dealId,
+      createdAt: { gte: fromDate, lte: toDate },
+    };
+
+    // Count reservations by status
+    const [counts, payments] = await Promise.all([
+      prisma.reservation.groupBy({
+        by: ['status'],
+        where: whereReservation,
+        _count: { id: true },
+        _sum:   { quantity: true, unitPrice: true },
+      }),
+      prisma.payment.findMany({
+        where: {
+          reservation: { dealId },
+          createdAt: { gte: fromDate, lte: toDate },
+        },
+        select: { status: true },
+      }),
+    ]);
+
+    const countByStatus = Object.fromEntries(
+      counts.map((r) => [r.status, r._count.id])
+    ) as Record<string, number>;
+
+    const total       = counts.reduce((s, r) => s + r._count.id, 0);
+    const confirmed   = countByStatus['CONFIRMED']       ?? 0;
+    const cancelled   = countByStatus['CANCELLED']       ?? 0;
+    const expired     = countByStatus['EXPIRED']         ?? 0;
+
+    const conversionRate    = total > 0 ? confirmed / total : 0;
+    const expiredHoldRate   = total > 0 ? expired   / total : 0;
+
+    const paymentFailures = payments.filter(
+      (p) => p.status === 'DECLINED' || p.status === 'INVALID_CARD'
+    ).length;
+    const paymentFailureRate = payments.length > 0 ? paymentFailures / payments.length : 0;
+
+    // Revenue from confirmed reservations
+    const confirmedRows = counts.filter((r) => r.status === 'CONFIRMED');
+    const revenueConfirmed = confirmedRows.reduce(
+      (s, r) => s + (r._sum.quantity ?? 0) * (r._sum.unitPrice ?? 0), 0
+    );
+    const activeStatuses = ['HELD', 'PAYMENT_PENDING', 'CONFIRMED'];
+    const potentialRows  = counts.filter((r) => activeStatuses.includes(r.status));
+    const revenuePotential = potentialRows.reduce(
+      (s, r) => s + (r._sum.quantity ?? 0) * (r._sum.unitPrice ?? 0), 0
+    );
+
+    // Average hold used (seconds between createdAt and updatedAt for CONFIRMED)
+    const confirmedReservations = await prisma.reservation.findMany({
+      where: { ...whereReservation, status: 'CONFIRMED' },
+      select: { createdAt: true, updatedAt: true },
+    });
+    const avgHoldUsedSeconds = confirmedReservations.length > 0
+      ? Math.round(
+          confirmedReservations.reduce(
+            (s, r) => s + (r.updatedAt.getTime() - r.createdAt.getTime()) / 1000, 0
+          ) / confirmedReservations.length
+        )
+      : 0;
+
+    // Time to sell out: seconds between goLiveAt and first ledger entry that brought stock to 0
+    let timeToSellOutSeconds: number | null = null;
+    if (deal.goLiveAt) {
+      const soldOutEntry = await prisma.stockLedger.findFirst({
+        where: { dealId, type: 'RESERVE' },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      // Check if the deal ever sold out by looking at SOLD_OUT transition
+      const soldOutDeal = await prisma.deal.findFirst({
+        where: { id: dealId },
+        select: { status: true, availableStock: true },
+      });
+      if (soldOutEntry && soldOutDeal && soldOutDeal.availableStock === 0) {
+        timeToSellOutSeconds = Math.round(
+          (soldOutEntry.createdAt.getTime() - deal.goLiveAt.getTime()) / 1000
+        );
+      }
+    }
+
+    return {
+      dealId,
+      period: {
+        from: fromDate.toISOString(),
+        to:   toDate.toISOString(),
+      },
+      totalReservations:    total,
+      confirmedReservations: confirmed,
+      cancelledReservations: cancelled,
+      expiredReservations:   expired,
+      conversionRate:        parseFloat(conversionRate.toFixed(4)),
+      expiredHoldRate:       parseFloat(expiredHoldRate.toFixed(4)),
+      paymentFailureRate:    parseFloat(paymentFailureRate.toFixed(4)),
+      timeToSellOutSeconds,
+      averageHoldUsedSeconds: avgHoldUsedSeconds,
+      waitlistConversions:   0, // populated once waitlist is built
+      revenueConfirmed,
+      revenuePotential,
+    };
+  }
+
   /**
    * Transition deal to ENDED (called by worker at endAt time)
    * Does not throw — worker jobs must be resilient
@@ -549,7 +935,10 @@ export class DealsService {
         deal.endAt
       );
 
-      // Update stock and status in one query
+      // Update stock and status in one query.
+      // initialStock is intentionally NOT updated here — it records the stock at
+      // deal creation and never changes. The ledger carries the full adjustment history.
+      // The UI derives "total capacity" from initialStock + net adjustments from the ledger.
       const updated = await tx.deal.update({
         where: { id: dealId },
         data: {

@@ -24,10 +24,13 @@
 | 8 | Staff deal management | Deal table, form, detail, lifecycle actions | 1.5 days |
 | 9 | Staff reservations, ledger, reconciliation | Staff read views | 0.5 day |
 | 10 | Admin users | Create staff, role, deactivate | 0.5 day |
-| 11 | Resilience behaviors | Go-live lag, worker-offline banners, expiry race handling | 0.5 day |
+| 11 | Resilience behaviors | Go-live lag, worker-offline banners, expiry race handling, SSE upgrade in `useLiveDeal` / `useLiveDeals` | 0.5 day |
 | 12 | Integration and hardening | Compose run, Playwright suite, accessibility, responsive, design QA | 1.5 days |
 | 13 | Documentation and demo | README, screenshots, AI usage note, demo script | 0.5 day |
-| | **Total** | | **about 11 working days solo** |
+| 14 | Waitlist (Should) | Customer waitlist join/leave/offer panel, My reservations waitlist tab | 1 day |
+| 15 | Staff analytics (Should) | Analytics page with date-range filter and stats grid | 0.5 day |
+| | **Total (Must)** | | **about 11 working days solo** |
+| | **Total (Must + Should)** | | **about 12.5 working days solo** |
 
 **Time cut line.** The assignment window is tight. If time is short, ship in this priority order and stop wherever you must:
 
@@ -35,8 +38,9 @@
 2. Phase 8 (staff deals) and phase 9 ledger: needed for "create and schedule a deal" and "reconciliation balances".
 3. Phase 10 (admin users): needed for the role demo.
 4. Phases 11 to 13: resilience, tests, docs. Never skip the E2E tests for payments and duplicate reserve.
+5. Phases 14 to 15 (Should): waitlist and analytics. Build only after phases 0–13 are complete.
 
-Items you may defer without failing a Must: theme toggle polish, advanced filters, history timeline if the backend endpoint is late (fallback exists).
+Items you may defer without failing a Must: theme toggle polish, advanced filters, history timeline if the backend endpoint is late (fallback exists). **Phases 14–15 (Should items) are built after phase 13 and only if all phases 0–13 are green.**
 
 ---
 
@@ -465,6 +469,7 @@ Build /staff/users per frontend-requirements.md 7.12 and design.md 10.10: table 
 | 11.6 | Worker health banner (only if BE-10 exists): staff layout shows "Worker offline" when `/health` reports it | worker crash |
 | 11.7 | Network offline and API unreachable banner with retry | any |
 | 11.8 | Ended deal with leftover HELD (until BE-7 ships): treat `ENDED` deal plus `HELD` reservation as read-only and show "This deal has ended" | known backend gap |
+| 11.9 | **SSE upgrade (Should):** replace polling in `useLiveDeal` and `useLiveDeals` with an `EventSource` connection to `GET /deals/:id/events`. Fall back to polling automatically when the connection fails or the endpoint is unavailable. No screen changes required — the hook interface is unchanged. | FE-POLL-5 |
 
 **Acceptance:** stop the worker container during a scheduled go-live and verify the staff banner and the customer "Starting..." state; restart the worker and verify the state recovers without a page reload.
 
@@ -571,7 +576,62 @@ Prepare integration and hardening for apps/web: (1) ensure the web service in do
 | 6 | Payments | Pay with decline then retry, invalid card, timeout card showing the processing view then confirmed |
 | 7 | Idempotency | Double-click Reserve, show one reservation in My reservations and one `RESERVE` ledger entry |
 
-**Likely follow-up questions to prepare:** what happens if the worker stops (phase 11 banners), how the UI behaves with two API servers (stateless, same proxy, polling), how you would add the waitlist or SSE (hooks already isolated in `useLive*`).
+**Likely follow-up questions to prepare:** what happens if the worker stops (phase 11 banners), how the UI behaves with two API servers (stateless, same proxy, polling replaced by SSE when available), how you would extend the waitlist or add analytics filters.
+
+---
+
+## 18. Phase 14: Waitlist (Should)
+
+**Goal:** customers can join a waitlist when a deal is sold out; offers arrive in real time (or via poll) with a countdown to reserve.
+**Requirement IDs:** 7.14, FE-POLL-5 (offer delivery).
+**Prerequisite:** backend §16 endpoints and `waitlist.offer` / `waitlist.expire` worker jobs must be deployed.
+
+### Tasks
+
+| # | Task |
+|---|---|
+| 14.1 | **API and keys.** `joinWaitlist`, `leaveWaitlist`, `getWaitlistPosition`; `waitlistKeys.position(dealId)` |
+| 14.2 | **`useWaitlist` hook.** `useWaitlistPosition(dealId, { enabled })` — polls every 10 s while `WAITING`, every 2 s while `OFFERED`; switches to SSE event `waitlist.offered` when available (FE-POLL-5) |
+| 14.3 | **Sold-out panel swap.** On deal detail when status is `SOLD_OUT` and no active reservation: render `WaitlistPanel` in place of `ReservePanel`. Shows position, total waiting, Leave link. |
+| 14.4 | **Offer panel.** When `status === OFFERED`: prominent card with hold countdown (`offerExpiresAt`), "Reserve now" primary button (uses normal reserve flow), urgency color thresholds per design |
+| 14.5 | **My reservations — Waitlist tab.** New tab alongside All / Active / Confirmed / Cancelled. Shows `WaitlistCard` per entry: deal image, title, position or "Offer — expires in N", Leave action for `WAITING` and Reserve action for `OFFERED` |
+| 14.6 | **Error handling.** `400 INVALID_STATE` → "This deal is no longer sold out"; `400 LIMIT_REACHED` → "You already have units for this deal"; `404` → position not found, show Join button |
+| 14.7 | **Route update.** Add `/deals/:id/waitlist` alias that scrolls to the waitlist panel (optional deep-link for notification tap) |
+| 14.8 | **Tests.** Unit: `useWaitlist` polling intervals; Component: panel states (not on list, waiting, offered, converted); Playwright: join → receive offer → reserve |
+
+### Done checklist
+
+- [ ] Join and leave work on a SOLD_OUT deal.
+- [ ] Offer panel appears without page reload when SSE delivers `waitlist.offered`.
+- [ ] Reserve from offer creates exactly one reservation; waitlist entry becomes CONVERTED.
+- [ ] My reservations Waitlist tab shows all entries with correct status.
+
+---
+
+## 19. Phase 15: Staff Analytics (Should)
+
+**Goal:** deal managers and admins can review per-deal performance metrics with a date range filter.
+**Requirement IDs:** 7.15.
+**Prerequisite:** backend §18 `GET /deals/:id/analytics` endpoint must be deployed.
+
+### Tasks
+
+| # | Task |
+|---|---|
+| 15.1 | **API and keys.** `getDealAnalytics(dealId, { from, to })`; `analyticsKeys.detail(dealId, from, to)` |
+| 15.2 | **`useAnalytics` hook.** Query with `from`/`to` params; `staleTime: 60s`; refetch on date-range change |
+| 15.3 | **Route.** `/staff/deals/:id/analytics` — link appears on the deal detail page alongside the Ledger link (owner manager or admin only via `getDealActions`) |
+| 15.4 | **Date range controls.** `from` / `to` datetime-local inputs (default to deal lifetime). Presets: "Last hour", "Today", "All time". Changing either triggers refetch. |
+| 15.5 | **Stats grid.** Twelve metric cards in a responsive grid (3 columns desktop, 2 tablet, 1 mobile): Total reservations, Confirmed + conversion %, Cancelled, Expired + expired-hold %, Payment failures + failure %, Time to sell out, Avg hold used, Waitlist conversions (hidden when 0), Revenue confirmed, Revenue potential. Use tabular numerals; rates displayed as percentages. |
+| 15.6 | **States.** Loading: grid of skeleton cards. Empty: "No reservations in this period." Error: retry. |
+| 15.7 | **Tests.** Component: skeleton, empty, populated, rate display (multiply by 100); Playwright: open analytics after a reserve+pay flow and assert confirmed count ≥ 1 |
+
+### Done checklist
+
+- [ ] Analytics page accessible via deal detail link for owner manager and admin only.
+- [ ] Date range change refetches without full page reload.
+- [ ] All metrics match ledger and reservation counts after a load test.
+- [ ] Waitlist conversions row hidden when count is 0 (or feature not built).
 
 ---
 
@@ -610,6 +670,9 @@ Prepare integration and hardening for apps/web: (1) ensure the web service in do
 | Staff reservations and ledger (7.10, 7.11) | 9 |
 | Admin users (7.12) | 10 |
 | Shared pages (7.13) | 4 |
+| Waitlist customer UI (7.14) | 14 |
+| Staff analytics (7.15) | 15 |
+| SSE upgrade FE-POLL-5 | 11 |
 | Error matrix (section 11) | 2 and every phase |
 | Accessibility and responsive (section 12) | 3 and 12 |
 | Testing (section 13) | 2 to 12 |
@@ -619,7 +682,8 @@ Prepare integration and hardening for apps/web: (1) ensure the web service in do
 
 ## 20. Definition of Done (Frontend Delivery)
 
-- [ ] All phases 0 to 13 exit criteria met.
+- [ ] All phases 0 to 13 exit criteria met (Must items).
+- [ ] Phases 14 to 15 exit criteria met if Should items are built.
 - [ ] Every requirement ID in `frontend-requirements.md` is implemented or explicitly listed as a known limitation.
 - [ ] `docker compose up --build` from a clean clone, then seed, then the full UI works.
 - [ ] Unit tests and the Playwright suite pass in one run.

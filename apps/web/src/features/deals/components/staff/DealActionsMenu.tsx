@@ -26,10 +26,12 @@ interface DealActionsMenuProps {
   user: User;
   /** If true renders a compact icon-only trigger (table rows). Full-width button otherwise. */
   compact?: boolean;
+  /** If true, hides the "View" option (use when already on detail page) */
+  hideView?: boolean;
   onDeleted?: () => void;
 }
 
-export function DealActionsMenu({ deal, user, compact = true, onDeleted }: DealActionsMenuProps) {
+export function DealActionsMenu({ deal, user, compact = true, hideView = false, onDeleted }: DealActionsMenuProps) {
   const navigate = useNavigate();
   const actions = getDealActions({ status: deal.status, ownerId: deal.ownerId }, { id: user.id, role: user.role });
 
@@ -56,16 +58,18 @@ export function DealActionsMenu({ deal, user, compact = true, onDeleted }: DealA
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           ) : (
-            <Button variant="secondary" size="sm">
+            <Button variant="primary" size="sm">
               Actions
             </Button>
           )}
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem onClick={() => navigate(`/staff/deals/${deal.id}`)}>
-            View
-          </DropdownMenuItem>
+          {!hideView && (
+            <DropdownMenuItem onClick={() => navigate(`/staff/deals/${deal.id}`)}>
+              View
+            </DropdownMenuItem>
+          )}
 
           {actions.has('edit') && (
             <DropdownMenuItem onClick={() => navigate(`/staff/deals/${deal.id}/edit`)}>

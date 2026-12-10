@@ -43,6 +43,13 @@ export const listReservationsSchema = z.object({
   query: z.object({
     dealId: z.guid().optional(),
     status: z.enum(['HELD', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED']).optional(),
+    q: z.string().max(200).trim().optional(),
+    from: z.string().min(1).max(40).optional(),
+    to: z.string().min(1).max(40).optional(),
+    sortBy: z.enum(['createdAt', 'total']).optional(),
+    sortDir: z.enum(['asc', 'desc']).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
   }).optional(),
 });
 

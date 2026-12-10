@@ -152,6 +152,7 @@ The frontend is done when:
 | FE-POLL-2 | Polling pauses when the tab is hidden and resumes with an immediate refetch on focus. |
 | FE-POLL-3 | Polling is implemented behind one hook (`useLiveDeal`, `useLiveDeals`) so a future SSE stream replaces it without touching screens. |
 | FE-POLL-4 | Checkout and pending-payment screens poll the reservation every ~2 seconds (section 7.3). |
+| FE-POLL-5 | When `GET /deals/:id/events` (SSE) is available, `useLiveDeal` and `useLiveDeals` open an `EventSource` connection instead of polling. Polling remains as the automatic fallback when SSE is unavailable or the connection drops. The swap is transparent to all screens — no screen references the transport mechanism directly. |
 
 ---
 
@@ -336,6 +337,44 @@ Each screen lists purpose, data, UI, actions, states, errors and acceptance crit
 | 404 `*` | Friendly not-found with link home. |
 | Global error boundary | Catches render errors, shows reload option, never a blank page. |
 | Session-expired state | Redirect to login with a toast "Your session ended. Please sign in again." |
+
+---
+
+### 7.14 Customer: Waitlist (`/deals/:id` — sold-out panel + `/my-reservations` — waitlist tab)
+
+- **API:** `POST /deals/:id/waitlist`, `DELETE /deals/:id/waitlist`, `GET /deals/:id/waitlist/position`. `[NEEDS BE]`
+- **Entry point — deal detail panel:** when the deal is `SOLD_OUT` and the customer has no active reservation, show a "Join waitlist" button in place of the Reserve panel. If already on the waitlist show position, total waiting, and a "Leave waitlist" link.
+- **Offer state:** when `status === OFFERED`, show a prominent offer panel with a countdown to `offerExpiresAt` and a "Reserve now" primary button. Clicking Reserve runs the normal reserve flow — no special API path required.
+- **My reservations — waitlist tab:** an additional "Waitlist" tab showing all deals the customer is waiting on (position, status, deal image and title). Active offers are highlighted with an urgent countdown.
+- **Polling:** poll `GET /deals/:id/waitlist/position` every 10 s while the deal detail is open and the customer is `WAITING`. Switch to every 2 s when status is `OFFERED`. SSE event `waitlist.offered` replaces this poll when available (FE-POLL-5).
+- **States:** not on waitlist → Join button; WAITING → position + Leave; OFFERED → offer panel with countdown; EXPIRED → "Your offer expired" with rejoin option; CONVERTED → hidden (they have a reservation).
+- **Errors:** `400 INVALID_STATE` (deal not SOLD_OUT) → show deal status message; `400 LIMIT_REACHED` → "You already have units for this deal."
+- **Acceptance:** joining shows position immediately; offer panel appears without reload when SSE delivers `waitlist.offered`; countdown uses server offset; Reserve from offer creates exactly one reservation.
+
+---
+
+### 7.15 Staff: Deal Analytics (`/staff/deals/:id/analytics`)
+
+- **API:** `GET /deals/:id/analytics?from=&to=`. `[NEEDS BE]`
+- **Access:** admin or owner manager. Link appears on the deal detail page alongside the Ledger link.
+- **UI:** date-range picker (from / to in `datetime-local`, default to deal lifetime), then a stats grid:
+
+| Metric | Display |
+|---|---|
+| Total reservations | Plain number |
+| Confirmed | Number + conversion rate percent |
+| Cancelled | Number |
+| Expired holds | Number + expired-hold rate percent |
+| Payment failures | Number + failure rate percent |
+| Time to sell out | Duration string ("2 min 22 s") or "Not sold out" |
+| Avg hold used | Duration string |
+| Waitlist conversions | Number (hidden when 0 and waitlist not built) |
+| Revenue confirmed | Formatted PKR |
+| Revenue potential | Formatted PKR |
+
+- **Date range:** changes trigger a refetch. Default shows the full deal lifetime. Presets: "Last hour", "Today", "All time".
+- **States:** loading skeleton (grid of placeholder cards), empty (no reservations in range), error with retry.
+- **Acceptance:** after the load test the numbers match the ledger count; changing the date range refetches without a full page reload; rates are shown as percentages (multiply by 100 before display).
 
 ---
 
@@ -544,9 +583,14 @@ apps/web/src/
 
 ---
 
-## 17. Out of Scope Now (Should/Could, for awareness)
+## 17. Out of Scope Now (Could items only)
 
-Waitlist UI and offer notifications, real-time SSE/WebSocket updates (polling hooks are built so this can be swapped in), analytics dashboard with date filters, virtual waiting room page, abuse-protection messaging, image upload.
+Virtual waiting room page, abuse-protection messaging, image upload, payment webhook from mock, two API instances.
+
+The following **Should** items are now in scope and specified in sections 7.14 and 7.15 above:
+- Waitlist UI and offer notifications (7.14)
+- Real-time SSE updates — `useLiveDeal` / `useLiveDeals` upgraded behind FE-POLL-5 (section 5.6)
+- Staff analytics dashboard with date filter (7.15)
 
 ---
 

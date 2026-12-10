@@ -23,8 +23,11 @@ const PENDING_SLOW_THRESHOLD_MS = 90_000;
 
 /**
  * Fetches a reservation for the checkout page.
- * Polls every 2 s while status is PAYMENT_PENDING.
- * Slows to 10 s after 90 s of continuous pending.
+ * - Polls every 2 s while status is PAYMENT_PENDING.
+ * - Slows to 10 s after 90 s of continuous pending.
+ * - Polls every 2 s while status is HELD and within 10 s of expiry
+ *   so the server-side EXPIRED status is picked up quickly after the
+ *   worker's scan runs (covers the PAYMENT_PENDING guard on the client).
  */
 export function useCheckoutReservation(id: string) {
   const pendingStartRef = useRef<number | null>(null);
@@ -35,17 +38,30 @@ export function useCheckoutReservation(id: string) {
     enabled: Boolean(id),
     refetchOnWindowFocus: true,
     refetchInterval: (query) => {
-      const status = query.state.data?.reservation?.status;
-      if (status !== 'PAYMENT_PENDING') {
-        pendingStartRef.current = null;
-        return false;
+      const reservation = query.state.data?.reservation;
+      const status = reservation?.status;
+
+      if (status === 'PAYMENT_PENDING') {
+        // Track how long we've been in PAYMENT_PENDING
+        if (pendingStartRef.current === null) {
+          pendingStartRef.current = Date.now();
+        }
+        const elapsed = Date.now() - pendingStartRef.current;
+        return elapsed >= PENDING_SLOW_THRESHOLD_MS ? POLL_SLOW_MS : POLL_PENDING_MS;
       }
-      // Track how long we've been in PAYMENT_PENDING
-      if (pendingStartRef.current === null) {
-        pendingStartRef.current = Date.now();
+
+      pendingStartRef.current = null;
+
+      // Poll while HELD and within 10 s before or after expiry so the
+      // server-confirmed EXPIRED status arrives promptly.
+      if (status === 'HELD' && reservation?.expiresAt) {
+        const msUntilExpiry = new Date(reservation.expiresAt).getTime() - Date.now();
+        if (msUntilExpiry <= 10_000) {
+          return POLL_PENDING_MS; // 2 s
+        }
       }
-      const elapsed = Date.now() - pendingStartRef.current;
-      return elapsed >= PENDING_SLOW_THRESHOLD_MS ? POLL_SLOW_MS : POLL_PENDING_MS;
+
+      return false;
     },
   });
 }

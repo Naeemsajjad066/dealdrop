@@ -142,6 +142,70 @@ export const http = {
   delete<T>(path: string, options?: RequestOptions) {
     return request<T>(path, { ...options, method: 'DELETE' });
   },
+  /** Upload FormData (multipart/form-data) - doesn't JSON-stringify the body */
+  async upload<T>(path: string, formData: FormData, options?: RequestOptions): Promise<T> {
+    const { skipUnauthorizedHandler, idempotencyKey, headers: extraHeaders, ...rest } = options ?? {};
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(extraHeaders as Record<string, string>),
+    };
+    // Don't set Content-Type - browser will set it with boundary
+
+    if (idempotencyKey) {
+      headers['Idempotency-Key'] = idempotencyKey;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        ...rest,
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: formData,
+      });
+    } catch {
+      throw new ApiError(0, 'NETWORK_ERROR', "Can't reach the server. Check your connection.");
+    }
+
+    const dateHeader = response.headers.get('Date');
+    if (dateHeader) {
+      lastServerDate = { serverMs: new Date(dateHeader).getTime(), clientMs: Date.now() };
+    }
+
+    if (response.status === 401 && !skipUnauthorizedHandler) {
+      fireUnauthorized();
+    }
+
+    if (!response.ok) {
+      const retryAfterRaw = response.headers.get('Retry-After');
+      const retryAfter = retryAfterRaw ? parseInt(retryAfterRaw, 10) : undefined;
+
+      let code = 'INTERNAL_ERROR';
+      let message = 'Something went wrong on our side. Please try again.';
+
+      try {
+        const data = (await response.json()) as { error?: { code?: string; message?: string } };
+        code = data.error?.code ?? code;
+        message = data.error?.message ?? message;
+      } catch {
+        // non-JSON body — keep defaults
+      }
+
+      throw new ApiError(response.status, code, message, retryAfter);
+    }
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    try {
+      return (await response.json()) as T;
+    } catch {
+      return undefined as T;
+    }
+  },
 };
 
 // ─── Server date cache (read by useServerTime) ───────────────────────────────

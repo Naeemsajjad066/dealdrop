@@ -3,7 +3,7 @@ import { validate } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/session.js';
 import { checkOrigin } from '../../middleware/origin.js';
 import { requireAdmin, requireNotSelf } from '../../policies/user.policy.js';
-import { createUserSchema, updateUserSchema, userIdSchema } from './users.schemas.js';
+import { createUserSchema, listUsersSchema, updateUserSchema, userIdSchema } from './users.schemas.js';
 import { listUsers, getUser, createUser, updateUser } from './users.controller.js';
 
 const router = Router();
@@ -35,7 +35,7 @@ router.use(requireAuth, requireAdmin);
  *       403:
  *         $ref: '#/components/responses/Forbidden'
  */
-router.get('/', listUsers);
+router.get('/', validate(listUsersSchema), listUsers);
 
 /**
  * @swagger

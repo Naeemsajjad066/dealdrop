@@ -1,192 +1,205 @@
 /**
  * Customer deal detail page — /deals/:id
- * design.md 10.3 · requirements.md 7.4
  */
-import { useParams, Link } from 'react-router-dom';
-import { useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { isApiError } from '@/api/http';
+import { ResourceStateView } from '@/components/common/ResourceStateView';
+import { Countdown } from '@/components/domain/Countdown';
+import { DealStatusBadge } from '@/components/domain/DealStatusBadge';
+import { StockBar } from '@/components/domain/StockBar';
+import { ErrorState } from '@/components/ui/error-state';
+import { ROUTES } from '@/constants/routes.constants';
+import { ReservePanel } from '@/features/reservations/components/ReservePanel';
+import { cn } from '@/lib/cn';
+import { discountPercent, formatMoney } from '@/lib/money';
+import { DEAL_STATUS_LABELS, type DealStatus } from '@/lib/status';
+import { isUuid } from '@/lib/uuid';
+import { DealDetailSkeleton } from '../components/customer/DealDetailSkeleton';
 import { DealHero } from '../components/customer/DealHero';
 import { DealMeta } from '../components/customer/DealMeta';
-import { DealStatusBadge } from '@/components/domain/DealStatusBadge';
-import { Money } from '@/components/domain/Money';
-import { StockBar } from '@/components/domain/StockBar';
-import { Countdown } from '@/components/domain/Countdown';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ErrorState } from '@/components/ui/error-state';
-import { buttonVariants } from '@/components/ui/button';
-import { useLiveDeal } from '../hooks';
-import { dealKeys } from '../keys';
-import { isUuid } from '@/lib/uuid';
-import { POLL_GO_LIVE_MS } from '../constants';
-import { useCountdown } from '@/hooks/useCountdown';
-import { ReservePanel } from '@/features/reservations/components/ReservePanel';
-import type { ApiError } from '@/api/http';
+import { useDealDetailLive } from '../hooks/useDealDetailLive';
+
+const STATUS_DOT_CLASS: Record<DealStatus, string> = {
+  DRAFT: 'bg-ink-muted opacity-50',
+  SCHEDULED: 'bg-accent',
+  LIVE: 'bg-success animate-pulse',
+  SOLD_OUT: 'bg-danger',
+  ENDED: 'bg-ink-muted opacity-50',
+};
+
+function DealNotFound() {
+  return (
+    <ResourceStateView
+      code="404"
+      title="Deal not found"
+      description="This deal doesn't exist or the link is incorrect."
+      actionLabel="Back to deals"
+      actionTo={ROUTES.HOME}
+    />
+  );
+}
 
 export function DealDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
-  if (!isUuid(id)) return <NotFoundView />;
+  if (!isUuid(id)) return <DealNotFound />;
   return <DealDetailContent id={id} />;
 }
 
-// ─── Inner component ──────────────────────────────────────────────────────────
-
 function DealDetailContent({ id }: { id: string }) {
-  const qc = useQueryClient();
-  const { data, isLoading, isError, error, refetch } = useLiveDeal(id);
-  const deal = data?.deal;
-
-  const goLiveCountdown = useCountdown(
-    deal?.status === 'SCHEDULED' ? (deal.goLiveAt ?? null) : null,
-  );
-
-  // Fast-poll every 2 s once the go-live countdown hits zero (requirements.md 7.3 step 2)
-  const fastPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(() => {
-    if (goLiveCountdown.isDone && deal?.status === 'SCHEDULED') {
-      fastPollRef.current ??= setInterval(
-        () => void qc.invalidateQueries({ queryKey: dealKeys.detail(id) }),
-        POLL_GO_LIVE_MS,
-      );
-    } else {
-      clearInterval(fastPollRef.current ?? undefined);
-      fastPollRef.current = null;
-    }
-    return () => clearInterval(fastPollRef.current ?? undefined);
-  }, [goLiveCountdown.isDone, deal?.status, id, qc]);
+  const { deal, isLoading, isError, error, refetch } = useDealDetailLive(id);
 
   if (isLoading) return <DealDetailSkeleton />;
 
   if (isError) {
-    // 404, or the API rejecting the id param (VALIDATION_ERROR), both mean the link is bad.
-    const apiError = error as ApiError | null;
-    if (apiError?.status === 404 || apiError?.code === 'VALIDATION_ERROR') return <NotFoundView />;
+    if (isApiError(error) && (error.status === 404 || error.code === 'VALIDATION_ERROR')) {
+      return <DealNotFound />;
+    }
     return <ErrorState error={error} onRetry={() => void refetch()} className="py-16" />;
   }
 
-  if (!deal) return <NotFoundView />;
+  if (!deal) return <DealNotFound />;
 
-  const isLive      = deal.status === 'LIVE';
+  const isLive = deal.status === 'LIVE';
   const isScheduled = deal.status === 'SCHEDULED';
-  const isSoldOut   = deal.status === 'SOLD_OUT';
-  const isEnded     = deal.status === 'ENDED';
+  const isSoldOut = deal.status === 'SOLD_OUT';
+  const isEnded = deal.status === 'ENDED';
+  const isDimmed = isSoldOut || isEnded;
+
+  const hasDiscount = deal.originalPrice > deal.dealPrice;
+  const pct = hasDiscount ? discountPercent(deal.originalPrice, deal.dealPrice) : 0;
 
   return (
-    <div>
-      <nav className="mb-4 text-sm text-text-muted" aria-label="Breadcrumb">
-        <Link to="/" className="hover:text-text transition-colors">Deals</Link>
-        <span className="mx-2 text-text-subtle">/</span>
-        <span className="text-text">{deal.title}</span>
+    <div className="flex flex-col gap-6">
+      <nav
+        className="flex items-center gap-1.5 text-[13px] text-ink-muted min-w-0"
+        aria-label="Breadcrumb"
+      >
+        <Link
+          to={ROUTES.HOME}
+          className="text-ink-muted hover:text-text-strong hover:underline underline-offset-2 transition-colors duration-[var(--duration-fast)] shrink-0"
+        >
+          Deals
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5 text-ink-muted/60 shrink-0" aria-hidden="true" />
+        <span className="text-text-strong font-semibold truncate">{deal.title}</span>
       </nav>
 
-      <div className="flex flex-col lg:flex-row gap-8">
-        {/* Left column */}
-        <div className="flex-[7] min-w-0">
-          <DealHero src={deal.imageUrl} alt={deal.title} className="rounded-lg border border-border" />
-          <h1 className="mt-5 text-[32px] leading-[38px] font-semibold text-text tracking-[-0.015em]">
-            {deal.title}
-          </h1>
-          {deal.description && (
-            <p className="mt-3 text-base text-text-muted leading-7 max-w-[68ch]">
-              {deal.description}
-            </p>
-          )}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        <div className="lg:col-span-6 lg:sticky lg:top-20">
+          <DealHero
+            src={deal.imageUrl}
+            alt={deal.title}
+            className="rounded-[var(--radius-lg)] border border-divider w-full aspect-[4/3]"
+            imgClassName="object-center"
+          />
         </div>
 
-        {/* Right sticky panel */}
-        <div className="flex-[5] lg:sticky lg:top-20 self-start">
-          <div className="rounded-xl border border-border bg-surface p-5 flex flex-col gap-4">
+        <div className="lg:col-span-6 flex flex-col">
+          <div className="flex flex-col items-start">
             <DealStatusBadge status={deal.status} />
 
-            <Money
-              amount={deal.dealPrice}
-              originalAmount={deal.originalPrice}
-              size="detail"
-            />
+            <h1 className="mt-3 text-2xl sm:text-[28px] leading-[1.2] font-semibold text-[var(--dialog-title)] tracking-[-0.02em]">
+              {deal.title}
+            </h1>
 
-            {isLive && deal.endAt && (
-              <div>
-                <Countdown target={deal.endAt} size="title" doneLabel="Finalizing..." />
-                <p className="text-xs text-text-subtle mt-1">until the deal ends</p>
-              </div>
-            )}
-
-            {isScheduled && (
-              <div>
-                <Countdown target={deal.goLiveAt} size="title" doneLabel="Starting..." />
-                <p className="text-xs text-text-subtle mt-1">until it goes live</p>
-              </div>
-            )}
-
-            {isLive && (
-              <StockBar available={deal.availableStock} initial={deal.initialStock} />
-            )}
-
-            {isSoldOut && (
-              <p className="text-sm font-medium text-danger">This deal is sold out.</p>
-            )}
-            {isEnded && (
-              <p className="text-sm text-text-muted">This deal has ended.</p>
-            )}
-
-            <DealMeta deal={deal} />
-
-            {/* Reserve panel — live deals only; renders nothing when not LIVE */}
-            <ReservePanel deal={deal} />
-
-            {/* Explanatory banners for non-live states — never a bare disabled button */}
-            {isScheduled && (
-              <p className="text-xs text-text-muted border border-border rounded-md px-3 py-2 bg-surface-subtle">
-                This deal hasn't started yet. Come back when the countdown ends.
-              </p>
-            )}
-            {isSoldOut && (
-              <p className="text-xs text-text-muted border border-border rounded-md px-3 py-2 bg-surface-subtle">
-                All units are reserved. Cancellations may release stock.
-              </p>
-            )}
-            {isEnded && (
-              <p className="text-xs text-text-muted border border-border rounded-md px-3 py-2 bg-surface-subtle">
-                This deal has ended and is no longer available.
+            {deal.description && (
+              <p className="mt-2.5 text-sm text-ink-muted leading-relaxed max-w-[60ch] whitespace-pre-line">
+                {deal.description}
               </p>
             )}
           </div>
+
+          <div className="mt-6 pt-5 border-t border-divider flex items-baseline flex-wrap gap-x-3 gap-y-1.5 tabular">
+            <span className="text-[30px] leading-none font-bold tracking-[-0.025em] text-navy-900">
+              {formatMoney(deal.dealPrice)}
+            </span>
+
+            {hasDiscount && (
+              <span className="text-sm text-ink-muted line-through">
+                {formatMoney(deal.originalPrice)}
+              </span>
+            )}
+
+            {pct > 0 && (
+              <span
+                className={cn(
+                  'inline-flex items-center px-2.5 py-1 rounded-[var(--radius-md)] text-xs font-semibold leading-none',
+                  isDimmed
+                    ? 'bg-navy-100 text-ink-muted'
+                    : 'bg-success-subtle text-success',
+                )}
+              >
+                {pct}% off
+              </span>
+            )}
+          </div>
+
+          {isLive && (
+            <div className="mt-5 flex flex-col gap-3">
+              <StockBar
+                available={deal.availableStock}
+                initial={deal.initialStock}
+                total={deal.initialStock + (deal.netAdjustments ?? 0)}
+              />
+              {deal.endAt && (
+                <div className="flex items-center justify-between gap-2 text-xs text-ink-muted pt-1">
+                  <span>Ends in</span>
+                  <Countdown target={deal.endAt} size="inline" doneLabel="Finalizing..." />
+                </div>
+              )}
+            </div>
+          )}
+
+          {isScheduled && deal.goLiveAt && (
+            <div className="mt-5 rounded-[var(--radius-lg)] bg-navy-100 border border-divider px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-ink-muted">Goes live in</span>
+              <Countdown target={deal.goLiveAt} size="inline" doneLabel="Starting..." />
+            </div>
+          )}
+
+          <div className="mt-5">
+            {isLive && (
+              <div className="rounded-[var(--radius-lg)] border border-divider bg-surface p-5">
+                <ReservePanel deal={deal} />
+              </div>
+            )}
+
+            {isScheduled && (
+              <div className="rounded-[var(--radius-lg)] border border-divider bg-surface px-4 py-3.5">
+                <p className="text-sm font-medium text-text-strong">Scheduled drop</p>
+                <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">
+                  Reservations open automatically when the countdown ends.
+                </p>
+              </div>
+            )}
+
+            {isSoldOut && (
+              <div className="rounded-[var(--radius-lg)] border border-danger/25 bg-danger-subtle px-4 py-3.5">
+                <p className="text-sm font-medium text-danger">All units claimed</p>
+                <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">
+                  If a customer cancels their hold, stock may become available again.
+                </p>
+              </div>
+            )}
+
+            {isEnded && (
+              <div className="rounded-[var(--radius-lg)] border border-divider bg-bg-sunken px-4 py-3.5">
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  This offer has closed and is no longer accepting reservations.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-6 pt-5 border-t border-divider">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-ink-muted mb-2">
+              Offer details
+            </h2>
+            <DealMeta deal={deal} />
+          </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-// ─── Skeletons ────────────────────────────────────────────────────────────────
-
-function DealDetailSkeleton() {
-  return (
-    <div className="flex flex-col lg:flex-row gap-8">
-      <div className="flex-[7] flex flex-col gap-4">
-        <Skeleton className="w-full aspect-[4/3] rounded-lg" />
-        <Skeleton className="h-9 w-3/4" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-      </div>
-      <div className="flex-[5]">
-        <div className="rounded-xl border border-border bg-surface p-5 flex flex-col gap-4">
-          <Skeleton className="h-5 w-16" />
-          <Skeleton className="h-9 w-2/3" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-9 w-full mt-2" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function NotFoundView() {
-  return (
-    <div className="py-16 flex flex-col items-start gap-3">
-      <p className="text-xs font-medium text-text-muted uppercase tracking-wide">404</p>
-      <h1 className="text-2xl font-semibold text-text">Deal not found</h1>
-      <p className="text-sm text-text-muted">This deal doesn't exist or the link is incorrect.</p>
-      <Link to="/" className={buttonVariants({ variant: 'secondary' })}>Back to deals</Link>
     </div>
   );
 }

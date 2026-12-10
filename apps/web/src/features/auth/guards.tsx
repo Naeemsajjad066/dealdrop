@@ -1,11 +1,11 @@
 import { Navigate, useLocation } from 'react-router-dom';
+import { ROLES } from '@/constants/app.constants';
+import { ROUTES } from '@/constants/routes.constants';
 import { useSession } from './session';
-import type { components } from '@/api/schema';
-
-type UserRole = components['schemas']['User']['role'];
+import type { UserRole } from '@/lib/status';
 
 function landingForRole(role: UserRole): string {
-  return role === 'CUSTOMER' ? '/' : '/staff/deals';
+  return role === ROLES.CUSTOMER ? ROUTES.HOME : ROUTES.STAFF_DEALS;
 }
 
 // ─── RequireAuth ─────────────────────────────────────────────────────────────
@@ -22,7 +22,7 @@ export function RequireAuth({ children }: RequireAuthProps) {
   if (status === 'unauthenticated') {
     return (
       <Navigate
-        to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+        to={`${ROUTES.LOGIN}?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
         replace
       />
     );
@@ -48,7 +48,7 @@ export function RequireRole({ roles, children }: RequireRoleProps) {
   if (!user) return null; // RequireAuth always wraps this
 
   if (!roles.includes(user.role)) {
-    return <Navigate to="/forbidden" replace />;
+    return <Navigate to={ROUTES.FORBIDDEN} replace />;
   }
 
   return <>{children}</>;

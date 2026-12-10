@@ -1,9 +1,12 @@
 import { validateEnv } from './env.js';
-import { logger } from './middleware/index.js';
-import app from './app.js';
+import { logger } from './middleware/logger.js';
 
-// Validate environment variables at startup
+// Validate environment before any other module loads.
+// Static imports are hoisted and evaluated before statements, so app.ts
+// (and its transitive imports) are dynamically imported after validation.
 const env = validateEnv();
+
+const { default: app } = await import('./app.js');
 
 // Start server
 app.listen(env.API_PORT, () => {
@@ -15,4 +18,3 @@ process.on('SIGTERM', () => {
   logger.info('SIGTERM received, shutting down gracefully');
   process.exit(0);
 });
-

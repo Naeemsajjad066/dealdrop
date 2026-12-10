@@ -1,141 +1,223 @@
 /**
  * Customer: My Reservations — /my-reservations
- * requirements.md 7.6 · modules.md 7.3 steps 7–9
- *
- * Tabs: All · Active (HELD + PAYMENT_PENDING) · Confirmed · Cancelled & expired
- * States: loading skeletons · empty with link to deals · error with retry · list
  */
 import { useState } from 'react';
+import { CalendarX2, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { PageHeader } from '@/components/ui/page-header';
-import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
-import { EmptyState } from '@/components/ui/empty-state';
+import { SearchInput } from '@/components/common/SearchInput';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
-import { ReservationCard } from '../components/ReservationCard';
-import { useMyReservations } from '../hooks';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { PageHeader } from '@/components/ui/page-header';
+import {
+  MY_RESERVATIONS_EMPTY_COPY,
+  MY_RESERVATIONS_SKELETON_COUNT,
+  MY_RESERVATIONS_SORT_OPTIONS,
+  type MyReservationsTabValue,
+} from '@/constants/reservations.constants';
+import { ROUTES } from '@/constants/routes.constants';
+import { cn } from '@/lib/cn';
 import type { Reservation } from '../api';
-
-// ─── Filter tabs ──────────────────────────────────────────────────────────────
-
-type TabValue = 'all' | 'active' | 'confirmed' | 'cancelled';
-
-const TABS: FilterChip[] = [
-  { value: 'all', label: 'All' },
-  { value: 'active', label: 'Active' },
-  { value: 'confirmed', label: 'Confirmed' },
-  { value: 'cancelled', label: 'Cancelled & expired' },
-];
-
-function filterReservations(reservations: Reservation[], tab: TabValue): Reservation[] {
-  switch (tab) {
-    case 'active':
-      return reservations.filter(
-        (r) => r.status === 'HELD' || r.status === 'PAYMENT_PENDING',
-      );
-    case 'confirmed':
-      return reservations.filter((r) => r.status === 'CONFIRMED');
-    case 'cancelled':
-      return reservations.filter(
-        (r) => r.status === 'CANCELLED' || r.status === 'EXPIRED',
-      );
-    default:
-      return reservations;
-  }
-}
-
-// ─── Skeleton ─────────────────────────────────────────────────────────────────
-
-function ReservationCardSkeleton() {
-  return (
-    <div className="rounded-lg border border-border bg-surface p-4 flex gap-3">
-      <Skeleton className="w-16 h-16 rounded-md shrink-0" />
-      <div className="flex-1 flex flex-col gap-2">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-3 w-1/2" />
-        <Skeleton className="h-3 w-1/3" />
-      </div>
-    </div>
-  );
-}
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
+import { ReservationDetailDialog } from '../components/ReservationDetailDialog';
+import { ReservationRow } from '../components/ReservationRow';
+import { ReservationRowSkeleton } from '../components/ReservationRowSkeleton';
+import { useMyReservationsView } from '../hooks/useMyReservationsView';
 
 export function MyReservationsPage() {
-  const [tab, setTab] = useState<TabValue>('all');
-  const { data, isLoading, isError, error, refetch } = useMyReservations();
+  const [selectedReservation, setSelectedReservation] = useState<Reservation | null>(null);
+  const {
+    all,
+    tab,
+    query,
+    sort,
+    chipsWithCounts,
+    filtered,
+    visible,
+    monthGroups,
+    hasMore,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    updateParams,
+    handleHoldExpired,
+    loadMore,
+  } = useMyReservationsView();
 
-  const all = data?.reservations ?? [];
-  const visible = filterReservations(all, tab);
-
-  // Inject per-tab counts into chips
-  const chipsWithCounts: FilterChip[] = TABS.map((chip) => ({
-    ...chip,
-    count: chip.value === 'all'
-      ? all.length
-      : filterReservations(all, chip.value as TabValue).length,
-  }));
+  const hasSearch = query.trim().length > 0;
+  const emptyCopy = MY_RESERVATIONS_EMPTY_COPY[tab];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="max-w-[960px] mx-auto w-full flex flex-col gap-5">
       <PageHeader
         title="My reservations"
-        description="All deals you have reserved."
+        description="Track holds, complete payments, and review past bookings."
       />
 
-      {/* Filter tabs */}
       <FilterChips
         chips={chipsWithCounts}
         value={tab}
-        onChange={(v) => setTab(v as TabValue)}
+        onChange={(v) => updateParams({ tab: v as MyReservationsTabValue })}
       />
 
-      {/* Loading */}
+      {!isLoading && !isError && all.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <SearchInput
+            value={query}
+            onChange={(q) => updateParams({ q })}
+            onClear={() => updateParams({ q: '' })}
+            placeholder="Search by deal title or reference code..."
+            ariaLabel="Search reservations by deal title or reference code"
+            className="flex-1 min-w-0"
+            inputClassName="pr-9 min-h-[44px] sm:min-h-[36px]"
+          />
+
+          <div
+            role="group"
+            aria-label="Sort reservations"
+            className="inline-flex items-center rounded-[var(--radius-md)] border border-divider bg-surface p-0.5 shrink-0 self-start sm:self-auto"
+          >
+            {MY_RESERVATIONS_SORT_OPTIONS.map((opt) => {
+              const active = sort === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => updateParams({ sort: opt.value })}
+                  aria-pressed={active}
+                  className={cn(
+                    'px-3 h-8 min-h-[40px] sm:min-h-0 rounded-[var(--radius-sm)] text-xs font-medium',
+                    'transition-colors duration-[var(--duration-fast)] cursor-pointer',
+                    'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
+                    active
+                      ? 'bg-navy-700 text-bg'
+                      : 'text-ink-muted hover:text-navy-700',
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {isLoading && (
-        <div className="flex flex-col gap-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <ReservationCardSkeleton key={i} />
+        <div className="flex flex-col gap-2.5" aria-busy="true" aria-label="Loading reservations">
+          {Array.from({ length: MY_RESERVATIONS_SKELETON_COUNT }).map((_, i) => (
+            <ReservationRowSkeleton key={i} />
           ))}
         </div>
       )}
 
-      {/* Error */}
       {isError && !isLoading && (
         <ErrorState error={error} onRetry={() => void refetch()} className="py-12" />
       )}
 
-      {/* Empty */}
-      {!isLoading && !isError && visible.length === 0 && (
-        <EmptyState
-          title={
-            tab === 'all'
-              ? "You haven't reserved anything yet."
-              : `No ${TABS.find((t) => t.value === tab)?.label.toLowerCase()} reservations.`
-          }
-          description={
-            tab === 'all'
-              ? 'Browse deals and reserve units before they sell out.'
-              : undefined
-          }
-          action={
-            tab === 'all' ? (
-              <Button variant="secondary" size="sm" asChild>
-                <Link to="/">Browse deals</Link>
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
-
-      {/* List */}
-      {!isLoading && !isError && visible.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {visible.map((reservation) => (
-            <ReservationCard key={reservation.id} reservation={reservation} />
-          ))}
+      {!isLoading && !isError && filtered.length === 0 && hasSearch && (
+        <div className="rounded-[var(--radius-lg)] border border-divider bg-surface px-6 py-12 flex flex-col items-center text-center">
+          <div
+            className="w-10 h-10 rounded-[var(--radius-md)] bg-bg-sunken border border-divider flex items-center justify-center text-ink-muted mb-3"
+            aria-hidden="true"
+          >
+            <Search className="h-4 w-4" />
+          </div>
+          <h2 className="text-base font-semibold text-navy-700">No matching reservations</h2>
+          <p className="mt-1 text-sm text-ink-muted max-w-md">
+            No reservations matched &ldquo;{query.trim()}&rdquo; in this tab.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => updateParams({ q: '' })}
+            className="mt-4 min-h-[44px] sm:min-h-[34px]"
+          >
+            Clear search
+          </Button>
         </div>
       )}
+
+      {!isLoading && !isError && filtered.length === 0 && !hasSearch && (
+        <div className="rounded-[var(--radius-lg)] border border-divider bg-surface px-6 py-12 flex flex-col items-center text-center">
+          <div
+            className="w-10 h-10 rounded-[var(--radius-md)] bg-bg-sunken border border-divider flex items-center justify-center text-ink-muted mb-3"
+            aria-hidden="true"
+          >
+            <CalendarX2 className="h-4 w-4" />
+          </div>
+          <h2 className="text-base font-semibold text-navy-700">{emptyCopy.title}</h2>
+          <p className="mt-1 text-sm text-ink-muted max-w-md">{emptyCopy.description}</p>
+          {emptyCopy.cta === 'browse' ? (
+            <Link
+              to={ROUTES.HOME}
+              className={cn(
+                buttonVariants({ variant: 'secondary', size: 'sm' }),
+                'mt-4 min-h-[44px] sm:min-h-[34px]',
+              )}
+            >
+              Browse deals
+            </Link>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => updateParams({ tab: 'all' })}
+              className="mt-4 min-h-[44px] sm:min-h-[34px]"
+            >
+              View all reservations
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!isLoading && !isError && visible.length > 0 && (
+        <div className="flex flex-col gap-6">
+          {monthGroups.map((group) => (
+            <section key={group.key} aria-label={group.label} className="flex flex-col gap-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-ink-muted px-0.5">
+                {group.label}
+              </h2>
+              <div className="flex flex-col gap-2.5">
+                {group.items.map((reservation) => (
+                  <ReservationRow
+                    key={reservation.id}
+                    reservation={reservation}
+                    onViewDetails={setSelectedReservation}
+                    onHoldExpired={handleHoldExpired}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+
+          {hasMore && (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <p className="text-xs text-ink-muted tabular">
+                Showing {visible.length} of {filtered.length} reservations
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={loadMore}
+                className="min-h-[44px] sm:min-h-[36px] px-5"
+              >
+                Load more
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <ReservationDetailDialog
+        reservation={selectedReservation}
+        open={selectedReservation !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedReservation(null);
+        }}
+      />
     </div>
   );
 }

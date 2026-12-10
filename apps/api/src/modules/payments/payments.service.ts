@@ -1,4 +1,4 @@
-import { prisma } from '@dealdrop/db';
+import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
 import { AppError, ErrorCodes } from '@dealdrop/shared';
 import { getEnv } from '../../env.js';
 import { reservationSelect } from '../reservations/reservations.constants.js';
@@ -103,7 +103,9 @@ export class PaymentsService {
         data: { userId, endpoint, key: idempotencyKey, requestHash },
       });
 
-      // Lock deal first, then reservation (required lock order)
+      // Required lock order: deal first, then reservation.
+      // We need dealId to lock the deal — read it without a lock first (this
+      // non-locked read is safe: dealId on a reservation never changes).
       const preview = await tx.reservation.findUnique({
         where: { id: reservationId },
         select: { dealId: true, userId: true },
@@ -120,17 +122,11 @@ export class PaymentsService {
         throw new AppError(ErrorCodes.NOT_FOUND, 'Reservation not found', 404);
       }
 
-      // Lock deal
-      await tx.deal.findUnique({
-        where: { id: preview.dealId },
-        select: { id: true },
-      });
+      // 1. Lock deal row (FOR UPDATE) — establishes lock order
+      await lockDeal(tx, preview.dealId);
 
-      // Lock reservation and re-check status
-      const reservation = await tx.reservation.findUnique({
-        where: { id: reservationId },
-        select: { id: true, userId: true, status: true, expiresAt: true, quantity: true, unitPrice: true, dealId: true },
-      });
+      // 2. Lock reservation row (FOR UPDATE) — re-check ownership and status
+      const reservation = await lockReservation(tx, reservationId);
 
       if (!reservation || reservation.userId !== userId) {
         await tx.idempotencyKey.update({
@@ -255,13 +251,10 @@ export class PaymentsService {
         return { statusCode: 200, body: { reservation } };
       }
 
-      // Lock deal → lock reservation (lock order)
-      await tx.deal.findUnique({ where: { id: dealId }, select: { id: true } });
+      // Lock deal → lock reservation (FOR UPDATE, required lock order)
+      const lockedDeal = await lockDeal(tx, dealId);
 
-      const reservation = await tx.reservation.findUnique({
-        where: { id: reservationId },
-        select: { id: true, status: true, expiresAt: true, quantity: true, dealId: true },
-      });
+      const reservation = await lockReservation(tx, reservationId);
 
       if (!reservation) {
         throw new AppError(ErrorCodes.NOT_FOUND, 'Reservation not found', 404);
@@ -353,15 +346,11 @@ export class PaymentsService {
             data: { reservationId, actorId: userId, fromStatus: 'PAYMENT_PENDING', toStatus: 'EXPIRED' },
           });
 
-          const deal = await tx.deal.findUnique({
-            where: { id: dealId },
-            select: { availableStock: true },
-          });
-
-          if (deal) {
+          // Use the already-locked deal stock — no second read needed
+          if (lockedDeal) {
             await tx.deal.update({
               where: { id: dealId },
-              data: { availableStock: deal.availableStock + reservation.quantity },
+              data: { availableStock: lockedDeal.availableStock + reservation.quantity },
             });
           }
 

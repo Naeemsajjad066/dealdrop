@@ -17,6 +17,10 @@ export function CheckoutSummary({ reservation }: CheckoutSummaryProps) {
   const deal = reservation.deal;
   const total = reservation.unitPrice * reservation.quantity;
 
+  // Don't show the countdown once the hold is no longer relevant
+  const showCountdown =
+    reservation.status === 'HELD' || reservation.status === 'PAYMENT_PENDING';
+
   return (
     <div className="flex flex-col gap-5">
       <h2 className="text-lg font-semibold text-text">Order summary</h2>
@@ -61,13 +65,15 @@ export function CheckoutSummary({ reservation }: CheckoutSummaryProps) {
         </div>
       </div>
 
-      {/* Hold countdown */}
-      <div className="rounded-lg border border-border bg-surface p-4">
-        <p className="text-xs font-medium text-text-muted mb-2 uppercase tracking-wide">
-          Hold expires in
-        </p>
-        <HoldCountdown expiresAt={reservation.expiresAt} size="title" />
-      </div>
+      {/* Hold countdown — only while the hold is still active */}
+      {showCountdown && (
+        <div className="rounded-lg border border-border bg-surface p-4">
+          <p className="text-xs font-medium text-text-muted mb-2 uppercase tracking-wide">
+            Hold expires in
+          </p>
+          <HoldCountdown expiresAt={reservation.expiresAt} size="title" />
+        </div>
+      )}
     </div>
   );
 }

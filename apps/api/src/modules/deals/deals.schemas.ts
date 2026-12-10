@@ -8,7 +8,7 @@ export const createDealSchema = z.object({
   body: z.object({
     title: z.string().min(1).max(200).trim(),
     description: z.string().min(1).max(2000).trim(),
-    imageUrl: z.string().url().trim(),
+    imageUrl: z.string().min(1).max(500).trim(),
     originalPrice: z.number().int().positive(),
     dealPrice: z.number().int().positive(),
     initialStock: z.number().int().positive(),
@@ -31,7 +31,7 @@ export const updateDealSchema = z.object({
   body: z.object({
     title: z.string().min(1).max(200).trim().optional(),
     description: z.string().min(1).max(2000).trim().optional(),
-    imageUrl: z.string().url().trim().optional(),
+    imageUrl: z.string().min(1).max(500).trim().optional(),
     originalPrice: z.number().int().positive().optional(),
     dealPrice: z.number().int().positive().optional(),
     initialStock: z.number().int().positive().optional(),
@@ -104,3 +104,46 @@ export type CreateDealInput = z.infer<typeof createDealSchema>['body'];
 export type UpdateDealInput = z.infer<typeof updateDealSchema>['body'];
 export type ScheduleDealInput = z.infer<typeof scheduleDealSchema>['body'];
 export type AdjustStockInput = z.infer<typeof adjustStockSchema>['body'];
+
+/**
+ * Schema for GET /deals query parameters
+ */
+export const listDealsSchema = z.object({
+  query: z.object({
+    status: z.enum(['DRAFT', 'SCHEDULED', 'LIVE', 'SOLD_OUT', 'ENDED']).optional(),
+    q: z.string().max(200).trim().optional(),
+    owner: z.enum(['all', 'mine']).optional(),
+    sortBy: z.enum(['schedule', 'price', 'stock', 'createdAt']).optional(),
+    sortDir: z.enum(['asc', 'desc']).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }),
+});
+
+/**
+ * Schema for GET /deals/:id/ledger?page=&limit=
+ */
+export const dealLedgerSchema = z.object({
+  params: z.object({
+    id: z.guid(),
+  }),
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }).optional(),
+});
+
+/**
+ * Schema for GET /deals/:id/analytics?from=&to=
+ */
+export const dealAnalyticsSchema = z.object({
+  params: z.object({
+    id: z.guid(),
+  }),
+  query: z.object({
+    from: z.string().datetime({ message: 'from must be a valid ISO 8601 datetime' }).optional(),
+    to:   z.string().datetime({ message: 'to must be a valid ISO 8601 datetime' }).optional(),
+  }),
+});
+
+export type DealAnalyticsQuery = z.infer<typeof dealAnalyticsSchema>['query'];

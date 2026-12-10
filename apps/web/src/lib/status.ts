@@ -22,11 +22,11 @@ export const DEAL_STATUS_LABELS: Record<DealStatus, string> = {
 export type BadgeVariant = 'neutral' | 'accent' | 'success' | 'danger' | 'warning' | 'muted';
 
 export const DEAL_STATUS_BADGE: Record<DealStatus, BadgeVariant> = {
-  DRAFT: 'neutral',
-  SCHEDULED: 'accent',
-  LIVE: 'success',
-  SOLD_OUT: 'danger',
-  ENDED: 'muted',
+  DRAFT:     'muted',    // neutral — unpublished, dashed border applied in DealStatusBadge
+  SCHEDULED: 'neutral',  // navy — upcoming, not an urgency signal
+  LIVE:      'success',  // green — active now
+  SOLD_OUT:  'warning',  // amber — depleted, not an error
+  ENDED:     'muted',    // neutral grey — closed, not red
 };
 
 // ─── Reservation status ───────────────────────────────────────────────────────
@@ -56,9 +56,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const ROLE_BADGE: Record<UserRole, BadgeVariant> = {
-  ADMIN: 'danger',
-  DEAL_MANAGER: 'accent',
-  CUSTOMER: 'neutral',
+  ADMIN: 'accent',
+  DEAL_MANAGER: 'neutral',
+  CUSTOMER: 'muted',
 };
 
 // ─── Staff action matrix ─────────────────────────────────────────────────────

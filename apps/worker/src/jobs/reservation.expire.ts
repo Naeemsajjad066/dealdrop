@@ -1,4 +1,4 @@
-import { prisma } from '@dealdrop/db';
+import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
 
 /**
  * Job: reservation.expire (repeating)
@@ -41,11 +41,8 @@ export async function processExpireReservations() {
 
 async function expireSingle(reservationId: string, dealId: string) {
   const returnedQuantity = await prisma.$transaction(async (tx) => {
-    // 1. Lock deal first (required lock order: deal → reservation)
-    const deal = await tx.deal.findUnique({
-      where: { id: dealId },
-      select: { id: true, availableStock: true, status: true, endAt: true },
-    });
+    // 1. Lock deal first (FOR UPDATE — required lock order: deal → reservation)
+    const deal = await lockDeal(tx, dealId);
 
     if (!deal) {
       console.warn(`[reservation.expire] Deal ${dealId} not found, skipping`);
@@ -53,10 +50,7 @@ async function expireSingle(reservationId: string, dealId: string) {
     }
 
     // 2. Lock reservation and re-check — idempotency guard
-    const reservation = await tx.reservation.findUnique({
-      where: { id: reservationId },
-      select: { id: true, status: true, quantity: true, expiresAt: true },
-    });
+    const reservation = await lockReservation(tx, reservationId);
 
     if (!reservation) {
       console.warn(`[reservation.expire] Reservation ${reservationId} not found, skipping`);

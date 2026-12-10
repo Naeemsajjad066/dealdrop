@@ -1,31 +1,55 @@
 /**
  * Ledger entries table.
- * Time · type chip · quantity · signed delta (colored) · reason · actor · reservation link.
- * Load-more via client-side slicing when cursor pagination is absent.
- * requirements.md 7.11 · modules.md 10.3 step 6
+ * Columns: Time (oldest first), Type, Quantity, Available stock (before → after),
+ * Effect, Reason, Actor, Reservation.
  */
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { LedgerTypeChip } from './LedgerTypeChip';
+import { formatLedgerDateTime } from './RefreshControls';
 import { cn } from '@/lib/cn';
-import type { LedgerEntry } from '../api';
-
-const PAGE = 25;
+import type { LedgerEntry, LedgerPagination } from '../api';
 
 interface LedgerTableProps {
   entries: LedgerEntry[];
   loading?: boolean;
+  pagination?: LedgerPagination;
+  onPageChange?: (page: number) => void;
+}
+
+function getMovementEffect(entry: LedgerEntry): string {
+  switch (entry.type) {
+    case 'RESERVE':
+      return 'Available → Held';
+    case 'CONFIRM':
+      return 'Held → Sold';
+    case 'RELEASE':
+    case 'EXPIRE':
+      return 'Held → Available';
+    case 'ADMIN_ADJUSTMENT':
+      return entry.delta >= 0
+        ? `Manual adjustment (+${entry.delta} to Available)`
+        : `Manual adjustment (−${Math.abs(entry.delta)} from Available)`;
+    default:
+      return '—';
+  }
+}
+
+function formatDeltaLabel(delta: number): string {
+  if (delta === 0) return 'no change';
+  if (delta > 0) return `+${delta}`;
+  return `−${Math.abs(delta)}`;
 }
 
 const COLUMNS: Column<LedgerEntry>[] = [
   {
     key: 'time',
-    header: 'Time',
+    header: 'Time (oldest first)',
     cell: (e) => (
       <span className="text-xs text-text-muted tabular whitespace-nowrap">
-        {new Date(e.createdAt).toLocaleString()}
+        {formatLedgerDateTime(e.createdAt)}
       </span>
     ),
   },
@@ -33,23 +57,50 @@ const COLUMNS: Column<LedgerEntry>[] = [
     key: 'type',
     header: 'Type',
     cell: (e) => <LedgerTypeChip type={e.type} />,
+    className: 'whitespace-nowrap',
   },
   {
     key: 'quantity',
-    header: 'Qty',
-    cell: (e) => <span className="tabular text-sm">{e.quantity}</span>,
+    header: 'Quantity',
+    headerClassName: 'text-right',
+    className: 'text-right',
+    cell: (e) => <span className="tabular text-sm">{e.quantity.toLocaleString()}</span>,
   },
   {
-    key: 'delta',
-    header: 'Delta',
+    key: 'stock',
+    header: 'Available stock',
+    cell: (e) => {
+      const hasRunning =
+        e.stockBefore !== undefined && e.stockAfter !== undefined;
+      return (
+        <div className="flex items-baseline gap-1.5 tabular whitespace-nowrap text-sm">
+          {hasRunning ? (
+            <>
+              <span className="text-text-muted">{e.stockBefore}</span>
+              <span className="text-text-subtle">→</span>
+              <span className="font-semibold text-text">{e.stockAfter}</span>
+            </>
+          ) : null}
+          <span
+            className={cn(
+              'text-xs font-medium',
+              e.delta > 0 && 'text-success',
+              e.delta < 0 && 'text-danger',
+              e.delta === 0 && 'text-text-subtle',
+            )}
+          >
+            ({formatDeltaLabel(e.delta)})
+          </span>
+        </div>
+      );
+    },
+  },
+  {
+    key: 'effect',
+    header: 'Effect',
     cell: (e) => (
-      <span className={cn(
-        'tabular text-sm font-medium',
-        e.delta > 0  && 'text-success',
-        e.delta < 0  && 'text-danger',
-        e.delta === 0 && 'text-text-subtle',
-      )}>
-        {e.delta > 0 ? `+${e.delta}` : e.delta}
+      <span className="text-xs font-medium text-text whitespace-nowrap">
+        {getMovementEffect(e)}
       </span>
     ),
   },
@@ -57,7 +108,7 @@ const COLUMNS: Column<LedgerEntry>[] = [
     key: 'reason',
     header: 'Reason',
     cell: (e) => (
-      <span className="text-sm text-text-muted max-w-[200px] truncate block" title={e.reason}>
+      <span className="text-xs text-text-muted max-w-[200px] truncate block" title={e.reason}>
         {e.reason}
       </span>
     ),
@@ -67,7 +118,7 @@ const COLUMNS: Column<LedgerEntry>[] = [
     key: 'actor',
     header: 'Actor',
     cell: (e) => (
-      <span className="text-sm text-text-muted">
+      <span className="text-xs text-text-muted whitespace-nowrap">
         {e.actor?.name ?? 'System'}
       </span>
     ),
@@ -75,46 +126,87 @@ const COLUMNS: Column<LedgerEntry>[] = [
   {
     key: 'reservation',
     header: 'Reservation',
-    cell: (e) =>
-      e.reservationId ? (
+    cell: (e) => {
+      const resId = e.reservationId ?? e.reservation?.id;
+      if (!resId) {
+        return <span className="text-text-subtle text-xs">—</span>;
+      }
+      const shortRef = resId.slice(0, 8).toUpperCase();
+      return (
         <Link
-          to={`/my-reservations`}
-          className="font-mono text-xs text-accent hover:underline underline-offset-2"
+          to={`/staff/reservations?q=${shortRef}&scope=all`}
+          title={resId}
+          className="font-mono text-xs text-link hover:underline underline-offset-2 whitespace-nowrap"
           onClick={(ev) => ev.stopPropagation()}
         >
-          {e.reservationId.slice(0, 8)}…
+          #{shortRef}
         </Link>
-      ) : (
-        <span className="text-text-subtle text-xs">—</span>
-      ),
+      );
+    },
   },
 ];
 
-export function LedgerTable({ entries, loading }: LedgerTableProps) {
-  const [shown, setShown] = useState(PAGE);
-  const visible = entries.slice(0, shown);
-  const hasMore = shown < entries.length;
+export function LedgerTable({
+  entries,
+  loading,
+  pagination,
+  onPageChange,
+}: LedgerTableProps) {
+  const total = pagination?.total ?? entries.length;
+  const page = pagination?.page ?? 1;
+  const limit = pagination?.limit ?? entries.length;
+  const totalPages = pagination?.totalPages ?? 1;
+  const startIdx = total === 0 ? 0 : (page - 1) * limit + 1;
+  const endIdx = Math.min(total, page * limit);
 
   return (
     <div className="flex flex-col gap-3">
       <DataTable
         columns={COLUMNS}
-        data={visible}
+        data={entries}
         getRowKey={(e) => e.id}
         loading={loading}
         emptyTitle="No ledger entries yet."
+        emptyDescription="Stock movements from reservations and adjustments will appear here."
         skeletonRows={6}
       />
 
-      {hasMore && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="self-start"
-          onClick={() => setShown((n) => n + PAGE)}
-        >
-          Load more ({entries.length - shown} remaining)
-        </Button>
+      {!loading && total > 0 && pagination && onPageChange && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-text-muted tabular">
+            Showing {startIdx}–{endIdx} of {total} entries
+          </p>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => onPageChange(page - 1)}
+                className="gap-1"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Previous
+              </Button>
+              <span className="text-xs text-text-muted tabular px-1">
+                Page {page} of {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => onPageChange(page + 1)}
+                className="gap-1"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

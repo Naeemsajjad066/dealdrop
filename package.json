@@ -14,6 +14,7 @@
     "dev:worker": "tsx watch --env-file=.env apps/worker/src/index.ts",
     "dev:payment-mock": "tsx watch --env-file=.env apps/payment-mock/src/index.ts",
     "seed": "npx tsx --env-file=.env packages/db/prisma/seed/seed.ts",
+    "load-test": "npx dotenv -e .env -- tsx scripts/load-test.ts",
     "type-check": "tsc --noEmit"
   },
   "devDependencies": {
@@ -21,6 +22,7 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/morgan": "^1.9.10",
+    "@types/multer": "^1.4.13",
     "@types/node": "^26.6.11",
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.2",
@@ -28,6 +30,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "multer": "^2.5.0",
     "tsx": "^4.23.15"
   }
 }

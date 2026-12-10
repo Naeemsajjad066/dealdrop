@@ -1,9 +1,12 @@
 import type { FilterChip } from '@/components/ui/filter-chips';
 import type { DealStatus } from '@/lib/status';
 
+export const DEAL_FILTER_ALL = 'all' as const;
+export const DEAL_LIST_SKELETON_COUNT = 6;
+
 /** Filter tabs shown on the deal list page. */
 export const DEAL_FILTER_CHIPS: FilterChip[] = [
-  { value: 'all', label: 'All' },
+  { value: DEAL_FILTER_ALL, label: 'All' },
   { value: 'LIVE', label: 'Live' },
   { value: 'SCHEDULED', label: 'Upcoming' },
   { value: 'SOLD_OUT', label: 'Sold out' },
@@ -25,7 +28,7 @@ export { STATUS_ORDER };
 export const POLL_FAST_MS = 3_000;
 
 /** Polling interval when no deal is LIVE or SOLD_OUT (ms). */
-export const POLL_SLOW_MS = 15_000;
+export const POLL_SLOW_MS = 5_000;
 
 /** Polling interval while a scheduled countdown is at zero (ms). */
 export const POLL_GO_LIVE_MS = 2_000;

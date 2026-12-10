@@ -70,9 +70,115 @@ Note: PostgreSQL replaces MongoDB from standard MERN. Confirmation from @Asif is
 - `/health`, structured logs, environment config, no committed secrets.
 
 ## 5. Should
-- FIFO waitlist with a short exclusive window; in-app or Mailpit notification.
-- Real-time stock, countdowns and offers (SSE or WebSockets).
-- Staff analytics per deal with date filter.
+
+### 5.1 Waitlist
+
+When a deal is sold out, customers can join a first-come first-served waitlist. When units are released (cancel, expiry, admin adjustment), the next person in line gets a short exclusive hold window (5 minutes by default, configurable via `WAITLIST_HOLD_SECONDS`). If they miss it the unit moves to the next person automatically.
+
+**Data model:**
+
+| Table | Key columns |
+|---|---|
+| `waitlist_entries` | `id`, `deal_id`, `user_id`, `position` (1-based, immutable), `status` (`WAITING \| OFFERED \| EXPIRED \| CONVERTED \| REMOVED`), `offered_at`, `offer_expires_at`, `created_at` |
+
+**Unique constraint:** `(deal_id, user_id)` — one entry per customer per deal.
+
+**Endpoints:**
+
+| Method | Path | Roles | Description |
+|---|---|---|---|
+| `POST /deals/:id/waitlist` | CUSTOMER | Join waitlist (only when `SOLD_OUT`) |
+| `DELETE /deals/:id/waitlist` | CUSTOMER | Leave waitlist |
+| `GET /deals/:id/waitlist/position` | CUSTOMER | Returns `{ position, totalWaiting, offeredAt, offerExpiresAt, status }` |
+| `GET /deals/:id/waitlist` | ADMIN, DEAL_MANAGER (own) | Full waitlist list |
+
+**Worker job — `waitlist.offer`:** Triggered after every stock-return event (cancel, expire, admin adjustment that increases stock). Finds the next `WAITING` entry for the deal, sets status to `OFFERED`, records `offered_at` and `offer_expires_at = now + WAITLIST_HOLD_SECONDS`. Emits an in-app SSE notification or stores a pending notification row.
+
+**Worker job — `waitlist.expire`:** Runs every 30 s. Finds `OFFERED` entries where `offer_expires_at <= now`, sets status to `EXPIRED`, and immediately triggers `waitlist.offer` for the next person.
+
+**Reserve from waitlist:** Customer with status `OFFERED` can call `POST /deals/:dealId/reservations` normally. The reservation service checks if the customer has an active offer and allows the reserve even if the deal is `SOLD_OUT` (bypassing the sold-out check). After a successful reserve the waitlist entry moves to `CONVERTED`.
+
+**Notification:** Store a `waitlist_notifications` row (`user_id`, `deal_id`, `type: OFFER`, `created_at`, `read_at`). Optionally send via Mailpit (SMTP). The SSE stream (section 5.2) delivers it in-app.
+
+**Rules:**
+- Customers cannot join while the deal is not `SOLD_OUT`.
+- Staff and admins cannot join the waitlist.
+- A customer already in `HELD`, `PAYMENT_PENDING` or `CONFIRMED` on the same deal cannot join (they already have units).
+- Joining twice returns the existing entry (idempotent).
+- When a deal ends all `WAITING` and `OFFERED` entries move to `REMOVED` by the `deal.end` worker.
+
+---
+
+### 5.2 Real-time Updates (SSE)
+
+Push live stock levels, deal status changes, go-live events, and waitlist offer notifications to the browser using Server-Sent Events. Polling remains as a fallback for environments where SSE is blocked.
+
+**Endpoint:** `GET /deals/:id/events` — returns `text/event-stream`.
+
+| Event name | Payload | When |
+|---|---|---|
+| `deal.updated` | `{ deal: { id, status, availableStock, updatedAt } }` | Any deal field change |
+| `deal.live` | `{ dealId, status: "LIVE" }` | Worker transitions SCHEDULED → LIVE |
+| `deal.sold-out` | `{ dealId, status: "SOLD_OUT" }` | availableStock hits 0 |
+| `deal.ended` | `{ dealId, status: "ENDED" }` | Deal ends |
+| `waitlist.offered` | `{ dealId, position, offerExpiresAt }` | Customer's waitlist turn arrives |
+
+**Auth:** The SSE connection requires a valid session cookie (same as all other endpoints). Missing session → `401` before the stream opens.
+
+**Implementation:** Use Node.js `res.write()` with `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`. The API publishes events to a Redis pub/sub channel (`deals:<dealId>`). Each SSE connection subscribes to that channel and forwards messages to the client. On disconnect the subscription is cleaned up.
+
+**Keep-alive:** Send a comment line (`: ping`) every 25 s to prevent proxy timeouts.
+
+**Reconnection:** Clients use the SSE `retry` field (default 3000 ms). The `Last-Event-ID` header is accepted but events are not replayed (best-effort delivery only).
+
+**Frontend hook:** `useLiveDeal` and `useLiveDeals` are refactored to open an SSE connection when available and fall back to polling when not. The swap happens inside the hook — screens are unaffected.
+
+---
+
+### 5.3 Staff Analytics
+
+Per-deal analytics with date range filter.
+
+**Endpoint:** `GET /deals/:id/analytics?from=<ISO>&to=<ISO>`
+
+Roles: `ADMIN` or owning `DEAL_MANAGER`.
+
+**Response:**
+
+```json
+{
+  "analytics": {
+    "dealId": "uuid",
+    "period": { "from": "...", "to": "..." },
+    "totalReservations": 50,
+    "confirmedReservations": 38,
+    "cancelledReservations": 5,
+    "expiredReservations": 7,
+    "conversionRate": 0.76,
+    "expiredHoldRate": 0.14,
+    "paymentFailureRate": 0.08,
+    "timeToSellOutSeconds": null,
+    "averageHoldUsedSeconds": 312,
+    "waitlistConversions": 4,
+    "revenueConfirmed": 945100,
+    "revenuePotential": 1245100
+  }
+}
+```
+
+**Computed from:**
+- `reservations` table (count by status, within `created_at` range)
+- `payments` table (failure count)
+- `waitlist_entries` table (conversion count, only if waitlist is implemented)
+- `StockLedger` (time between first `RESERVE` entry and deal going `SOLD_OUT`)
+
+**Rules:**
+- `from` defaults to deal `createdAt`; `to` defaults to now.
+- Rates are expressed as fractions (0–1), not percentages.
+- `timeToSellOutSeconds` is `null` if the deal has not sold out.
+- `waitlistConversions` is `0` if the waitlist feature is not enabled.
+
+---
 
 ## 6. Could
 - Virtual waiting room.

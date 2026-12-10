@@ -1,61 +1,109 @@
 /**
  * Admin: Users — /staff/users
- * requirements.md 7.12 · modules.md 11.3 steps 3–8
- *
- * Table with role select, deactivate/reactivate, search, role filter.
- * "Create staff" opens CreateStaffDialog.
- * Self-protection: own row controls are disabled.
  */
 import { useMemo, useState } from 'react';
-import { PageHeader } from '@/components/ui/page-header';
-import { Input } from '@/components/ui/input';
+import { PaginationBar } from '@/components/common/PaginationBar';
+import { SearchInput } from '@/components/common/SearchInput';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
+import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
+import { PageHeader } from '@/components/ui/page-header';
 import {
-  Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@/components/ui/select';
-import { UsersTable } from '../components/UsersTable';
-import { CreateStaffDialog } from '../components/CreateStaffDialog';
-import { useUsers } from '../hooks';
+import { ROLES } from '@/constants/app.constants';
+import { USER_TABS } from '@/constants/users.constants';
 import { useSession } from '@/features/auth/session';
-import type { components } from '@/api/schema';
-
-type UserRole = components['schemas']['User']['role'] | 'all';
+import type { UserRole } from '@/lib/status';
+import { CreateStaffDialog } from '../components/CreateStaffDialog';
+import { UsersTable } from '../components/UsersTable';
+import { useUsers } from '../hooks';
+import { useUsersParams, type UserStatusFilter } from '../hooks/useUsersParams';
+import type { UsersTab } from '../keys';
 
 export function UsersPage() {
   const { user: currentUser } = useSession();
-  const { data, isLoading, isError, error, refetch } = useUsers();
-
   const [createOpen, setCreateOpen] = useState(false);
-  const [search,     setSearch]     = useState('');
-  const [roleFilter, setRoleFilter] = useState<UserRole>('all');
 
-  const users = useMemo(() => {
-    let list = data?.users ?? [];
+  const {
+    tab,
+    urlQuery,
+    searchInput,
+    setSearchInput,
+    roleFilter,
+    statusFilter,
+    sortBy,
+    sortDir,
+    page,
+    pageSize,
+    updateParams,
+    clearFilters,
+    clearSearch,
+    handleSortChange,
+  } = useUsersParams();
 
-    if (roleFilter !== 'all') {
-      list = list.filter((u) => u.role === roleFilter);
-    }
+  const { data, isLoading, isError, error, refetch } = useUsers({
+    tab,
+    q: urlQuery || undefined,
+    role: roleFilter !== 'all' ? roleFilter : undefined,
+    status: statusFilter !== 'all' ? statusFilter : undefined,
+    sortBy,
+    sortDir,
+    page,
+    limit: pageSize,
+  });
 
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter(
-        (u) =>
-          u.name.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q),
-      );
-    }
+  const users = data?.users ?? [];
+  const pagination = data?.pagination;
+  const counts = data?.counts;
 
-    return list;
-  }, [data?.users, roleFilter, search]);
+  const chipsWithCounts: FilterChip[] = useMemo(
+    () =>
+      USER_TABS.map((chip) => ({
+        ...chip,
+        count: counts ? counts[chip.value as UsersTab] : undefined,
+      })),
+    [counts],
+  );
 
   if (!currentUser) return null;
+
+  const hasActiveFilters = Boolean(
+    urlQuery || roleFilter !== 'all' || statusFilter !== 'all',
+  );
+
+  const total = pagination?.total ?? users.length;
+  const totalPages = pagination?.totalPages ?? 1;
+
+  const emptyTitle = hasActiveFilters
+    ? 'No matching users'
+    : tab === 'staff'
+      ? 'No staff accounts found.'
+      : tab === 'customers'
+        ? 'No customer accounts found.'
+        : 'No users found.';
+
+  const emptyDescription = hasActiveFilters
+    ? 'Try adjusting or clearing your search or filters.'
+    : tab === 'staff'
+      ? 'Create a manager or admin account to get started.'
+      : undefined;
+
+  const emptyAction = hasActiveFilters ? (
+    <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
+      Clear filters
+    </Button>
+  ) : undefined;
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Users"
-        description="Manage staff accounts and access."
+        description="Manage accounts, roles and access."
         action={
           <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
             Create staff account
@@ -63,36 +111,93 @@ export function UsersPage() {
         }
       />
 
-      {/* Filter row */}
-      <div className="flex items-center gap-3">
-        <Input
-          type="search"
-          placeholder="Search by name or email…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-56 h-8 text-xs"
+      <FilterChips
+        chips={chipsWithCounts}
+        value={tab}
+        onChange={(v) => updateParams({ tab: v as UsersTab, page: 1 })}
+      />
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <SearchInput
+          value={searchInput}
+          onChange={setSearchInput}
+          onClear={clearSearch}
+          placeholder="Search by name or email..."
+          ariaLabel="Search users by name or email"
+          className="flex-1 min-w-[200px] sm:max-w-xs"
         />
 
+        {tab !== 'customers' && (
+          <Select
+            value={roleFilter}
+            onValueChange={(v) => updateParams({ role: v as UserRole | 'all', page: 1 })}
+          >
+            <SelectTrigger className="h-9 text-xs w-40" aria-label="Filter by role">
+              <SelectValue placeholder="All roles" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                {tab === 'staff' ? 'All staff roles' : 'All roles'}
+              </SelectItem>
+              <SelectItem value={ROLES.ADMIN}>Admin</SelectItem>
+              <SelectItem value={ROLES.DEAL_MANAGER}>Manager</SelectItem>
+              {tab === 'all' && <SelectItem value={ROLES.CUSTOMER}>Customer</SelectItem>}
+            </SelectContent>
+          </Select>
+        )}
+
         <Select
-          value={roleFilter}
-          onValueChange={(v) => setRoleFilter(v as UserRole)}
+          value={statusFilter}
+          onValueChange={(v) => updateParams({ status: v as UserStatusFilter, page: 1 })}
         >
-          <SelectTrigger className="h-8 text-xs w-36">
-            <SelectValue placeholder="All roles" />
+          <SelectTrigger className="h-9 text-xs w-36" aria-label="Filter by status">
+            <SelectValue placeholder="All statuses" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All roles</SelectItem>
-            <SelectItem value="CUSTOMER">Customer</SelectItem>
-            <SelectItem value="DEAL_MANAGER">Deal Manager</SelectItem>
-            <SelectItem value="ADMIN">Admin</SelectItem>
+            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="inactive">Inactive</SelectItem>
           </SelectContent>
         </Select>
+
+        {hasActiveFilters && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={clearFilters}
+            className="text-ink-muted hover:text-navy-700"
+          >
+            Clear filters
+          </Button>
+        )}
       </div>
 
       {isError ? (
         <ErrorState error={error} onRetry={() => void refetch()} className="py-8" />
       ) : (
-        <UsersTable users={users} currentUser={currentUser} loading={isLoading} />
+        <UsersTable
+          users={users}
+          currentUser={currentUser}
+          loading={isLoading}
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSortChange={handleSortChange}
+          emptyTitle={emptyTitle}
+          emptyDescription={emptyDescription}
+          emptyAction={emptyAction}
+        />
+      )}
+
+      {!isLoading && !isError && (
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          totalItems={total}
+          pageSize={pageSize}
+          showPrefix={false}
+          onPageChange={(nextPage) => updateParams({ page: nextPage })}
+        />
       )}
 
       <CreateStaffDialog open={createOpen} onOpenChange={setCreateOpen} />

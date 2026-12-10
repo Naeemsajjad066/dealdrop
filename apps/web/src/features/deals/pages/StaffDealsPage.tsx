@@ -1,62 +1,100 @@
 /**
  * Staff: Deal List — /staff/deals
- * requirements.md 7.7 · modules.md 9.3 step 4
- *
- * Features: status tabs, title search, "My deals" toggle (default on for managers),
- * New deal button, full DataTable with actions menu.
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader } from '@/components/ui/page-header';
-import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { PaginationBar } from '@/components/common/PaginationBar';
+import { SearchInput } from '@/components/common/SearchInput';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import { buttonVariants } from '@/components/ui/button';
-import { useDeals } from '../hooks';
+import { FilterChips, type FilterChip } from '@/components/ui/filter-chips';
+import { PageHeader } from '@/components/ui/page-header';
+import { ROUTES } from '@/constants/routes.constants';
+import { cn } from '@/lib/cn';
 import { StaffDealsTable } from '../components/staff/StaffDealsTable';
-import { useSession } from '@/features/auth/session';
-import type { DealStatus } from '@/lib/status';
-
-type TabValue = 'all' | DealStatus;
+import { useDeals } from '../hooks';
+import { type StaffDealTabValue, useStaffDealsParams } from '../hooks/useStaffDealsParams';
 
 const STATUS_TABS: FilterChip[] = [
-  { value: 'all',       label: 'All' },
-  { value: 'DRAFT',     label: 'Draft' },
+  { value: 'all', label: 'All' },
+  { value: 'DRAFT', label: 'Draft' },
   { value: 'SCHEDULED', label: 'Scheduled' },
-  { value: 'LIVE',      label: 'Live' },
-  { value: 'SOLD_OUT',  label: 'Sold out' },
-  { value: 'ENDED',     label: 'Ended' },
+  { value: 'LIVE', label: 'Live' },
+  { value: 'SOLD_OUT', label: 'Sold out' },
+  { value: 'ENDED', label: 'Ended' },
 ];
 
-export function StaffDealsPage() {
-  const { user } = useSession();
-  const isManager = user?.role === 'DEAL_MANAGER';
+const OWNER_OPTIONS = [
+  { value: 'all', label: 'All deals' },
+  { value: 'mine', label: 'My deals' },
+] as const;
 
-  const [tab,     setTab]     = useState<TabValue>('all');
-  const [search,  setSearch]  = useState('');
-  const [myDeals, setMyDeals] = useState(isManager); // default on for managers
+export function StaffDealsPage() {
+  const {
+    user,
+    tab,
+    owner,
+    urlQuery,
+    searchInput,
+    setSearchInput,
+    sortBy,
+    sortDir,
+    page,
+    pageSize,
+    updateParams,
+    handleSortChange,
+    clearSearch,
+  } = useStaffDealsParams();
 
   const { data, isLoading, isError, error, refetch } = useDeals(
-    tab !== 'all' ? { status: tab } : {},
+    {
+      status: tab !== 'all' ? tab : undefined,
+      q: urlQuery || undefined,
+      owner,
+      sortBy,
+      sortDir,
+      page,
+      limit: pageSize,
+    },
+    { enablePolling: true },
   );
 
-  const deals = useMemo(() => {
-    let list = data?.deals ?? [];
+  const deals = data?.deals ?? [];
+  const pagination = data?.pagination;
+  const counts = data?.counts;
 
-    if (myDeals && user) {
-      list = list.filter((d) => d.ownerId === user.id);
-    }
-
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter((d) => d.title.toLowerCase().includes(q));
-    }
-
-    return list;
-  }, [data?.deals, myDeals, search, user]);
+  const chipsWithCounts: FilterChip[] = useMemo(
+    () =>
+      STATUS_TABS.map((chip) => ({
+        ...chip,
+        count: counts ? counts[chip.value as StaffDealTabValue] : undefined,
+      })),
+    [counts],
+  );
 
   if (!user) return null;
+
+  const hasSearch = urlQuery.length > 0;
+  const total = pagination?.total ?? deals.length;
+  const totalPages = pagination?.totalPages ?? 1;
+
+  const emptyTitle = hasSearch
+    ? 'No matching deals'
+    : tab === 'all'
+      ? 'No deals found.'
+      : `No ${STATUS_TABS.find((t) => t.value === tab)?.label.toLowerCase()} deals.`;
+
+  const emptyDescription = hasSearch
+    ? `No deals matched "${urlQuery}".`
+    : tab === 'all'
+      ? 'Create your first deal to get started.'
+      : undefined;
+
+  const emptyAction = hasSearch ? (
+    <Button type="button" variant="secondary" size="sm" onClick={clearSearch}>
+      Clear search
+    </Button>
+  ) : undefined;
 
   return (
     <div className="flex flex-col gap-5">
@@ -64,51 +102,88 @@ export function StaffDealsPage() {
         title="Deals"
         description="Create and manage deals through their lifecycle."
         action={
-          <Link to="/staff/deals/new" className={buttonVariants({ variant: 'primary', size: 'md' })}>
+          <Link to={ROUTES.STAFF_DEAL_NEW} className={buttonVariants({ variant: 'primary', size: 'md' })}>
             New deal
           </Link>
         }
       />
 
-      {/* Filters row */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <FilterChips
-          chips={STATUS_TABS}
+          chips={chipsWithCounts}
           value={tab}
-          onChange={(v) => setTab(v as TabValue)}
+          onChange={(v) => updateParams({ tab: v as StaffDealTabValue, page: 1 })}
         />
 
-        <div className="flex items-center gap-3">
-          {/* Search */}
-          <Input
-            type="search"
-            placeholder="Search deals…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-48 h-8 text-xs"
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <SearchInput
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={clearSearch}
+            placeholder="Search deals"
+            ariaLabel="Search deals by title"
+            className="flex-1 sm:flex-initial"
+            inputClassName="w-full sm:w-56"
           />
 
-          {/* My deals toggle */}
-          <label className="flex items-center gap-2 text-sm text-text-muted cursor-pointer select-none">
-            <input
-              type="checkbox"
-              className="rounded border border-border accent-ink"
-              checked={myDeals}
-              onChange={(e) => setMyDeals(e.target.checked)}
-            />
-            My deals
-          </label>
+          <div
+            role="group"
+            aria-label="Filter by deal ownership"
+            className="inline-flex items-center rounded-[var(--radius-md)] border border-divider bg-surface p-0.5 shrink-0"
+          >
+            {OWNER_OPTIONS.map((opt) => {
+              const active = owner === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => updateParams({ owner: opt.value, page: 1 })}
+                  aria-pressed={active}
+                  className={cn(
+                    'px-3 h-8 rounded-[var(--radius-sm)] text-xs font-medium',
+                    'transition-colors duration-[var(--duration-fast)] cursor-pointer whitespace-nowrap',
+                    'focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
+                    active
+                      ? 'bg-navy-700 text-on-navy font-semibold'
+                      : 'text-ink-muted hover:text-text-strong',
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Error */}
       {isError && (
         <ErrorState error={error} onRetry={() => void refetch()} className="py-8" />
       )}
 
-      {/* Table */}
       {!isError && (
-        <StaffDealsTable deals={deals} user={user} loading={isLoading} />
+        <StaffDealsTable
+          deals={deals}
+          user={user}
+          loading={isLoading}
+          hideOwner={owner === 'mine'}
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSortChange={handleSortChange}
+          emptyTitle={emptyTitle}
+          emptyDescription={emptyDescription}
+          emptyAction={emptyAction}
+        />
+      )}
+
+      {!isLoading && !isError && (
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          totalItems={total}
+          pageSize={pageSize}
+          itemLabel="deals"
+          onPageChange={(nextPage) => updateParams({ page: nextPage })}
+        />
       )}
     </div>
   );
