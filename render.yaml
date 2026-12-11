@@ -39,8 +39,8 @@ services:
       - key: CLOUDINARY_API_SECRET
         sync: false
 
-  # ── Worker ─────────────────────────────────────────────────────────────────
-  - type: worker
+  # ── Worker (runs as Web Service — Background Worker needs paid plan) ────────
+  - type: web
     name: dealdrop-worker
     runtime: node
     region: oregon
@@ -48,6 +48,7 @@ services:
     rootDir: .
     buildCommand: npm ci && npm run generate -w @dealdrop/db
     startCommand: npm run start -w @dealdrop/worker
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
@@ -63,6 +64,8 @@ services:
         value: "60000"
       - key: LOAD_TEST_MODE
         value: "false"
+      - key: WORKER_PORT
+        value: "3001"
 
   # ── Payment Mock ───────────────────────────────────────────────────────────
   - type: web

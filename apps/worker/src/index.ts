@@ -1,4 +1,5 @@
 import { Queue, Worker } from 'bullmq';
+import { createServer } from 'node:http';
 import { QUEUE_NAME, DEALS_QUEUE_NAME, DealJobName, ReservationJobName } from '@dealdrop/shared';
 import { processGoLive } from './jobs/deal.go-live.js';
 import { processEndDeal } from './jobs/deal.end.js';
@@ -75,22 +76,38 @@ console.log(
   `concurrency=${WORKER_CONCURRENCY})`
 );
 
+// ── Minimal HTTP server (required by Render free Web Service health check) ───
+// The worker has no HTTP routes — this only exists so Render doesn't
+// consider the service crashed. /health returns 200 OK.
+const WORKER_PORT = Number(process.env.WORKER_PORT ?? 3001);
+const healthServer = createServer((req, res) => {
+  if (req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ status: 'ok' }));
+  } else {
+    res.writeHead(404);
+    res.end();
+  }
+});
+healthServer.listen(WORKER_PORT, () => {
+  console.log(`[worker] Health server listening on port ${WORKER_PORT}`);
+});
+
 // ── Graceful shutdown (Fix 5) ─────────────────────────────────────────────────
 // Render sends SIGTERM before killing the container. We close workers first so
 // in-flight jobs finish (or are re-queued by BullMQ), then drain the queues.
 async function shutdown(signal: string) {
   console.log(`[worker] ${signal} received — shutting down gracefully`);
   try {
-    // Stop accepting new jobs; wait up to 30 s for in-flight jobs to finish.
     await Promise.all([
       dealsWorker.close(),
       maintenanceWorker.close(),
     ]);
-    // Close queue connections (flushes scheduler state to Redis).
     await Promise.all([
       dealsQueue.close(),
       maintenanceQueue.close(),
     ]);
+    healthServer.close();
     console.log('[worker] Clean shutdown complete');
     process.exit(0);
   } catch (err) {
