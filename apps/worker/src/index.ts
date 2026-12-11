@@ -6,12 +6,28 @@ import { processExpireReservations } from './jobs/reservation.expire.js';
 import { processPaymentCheck } from './jobs/payment.check.js';
 
 const connection = { url: process.env.REDIS_URL! };
+const isProd = process.env.NODE_ENV === 'production';
+
+// In production (Render free tier) use longer intervals to stay within
+// Upstash's 10K commands/day limit and avoid hammering Neon on every tick.
+//   EXPIRE:        2 s local  → 15 s prod
+//   PAYMENT_CHECK: 2 s local  → 20 s prod
+//   heartbeat:    10 s local  → 60 s prod  (pure Redis noise, not business-critical)
+const EXPIRE_INTERVAL_MS        = isProd ? 15_000 :  2_000;
+const PAYMENT_CHECK_INTERVAL_MS = isProd ? 20_000 :  2_000;
+const HEARTBEAT_INTERVAL_MS     = isProd ? 60_000 : 10_000;
+// Lower concurrency in prod: Render free tier has 512 MB RAM
+const WORKER_CONCURRENCY = isProd ? 3 : 10;
 
 // Maintenance queue (heartbeat, etc.)
 const maintenanceQueue = new Queue(QUEUE_NAME, { connection });
-await maintenanceQueue.upsertJobScheduler('heartbeat', { every: 10000 }, { name: 'heartbeat' });
+await maintenanceQueue.upsertJobScheduler(
+  'heartbeat',
+  { every: HEARTBEAT_INTERVAL_MS },
+  { name: 'heartbeat' }
+);
 
-new Worker(
+const maintenanceWorker = new Worker(
   QUEUE_NAME,
   async (job) => {
     console.log('[maintenance] ran', job.name);
@@ -22,21 +38,19 @@ new Worker(
 // Deals queue (go-live, end, reservation expiry, payment check)
 const dealsQueue = new Queue(DEALS_QUEUE_NAME, { connection });
 
-// Expire overdue HELD reservations every 5 seconds
 await dealsQueue.upsertJobScheduler(
   ReservationJobName.EXPIRE,
-  { every: 2000 },
+  { every: EXPIRE_INTERVAL_MS },
   { name: ReservationJobName.EXPIRE }
 );
 
-// Poll PAYMENT_PENDING reservations every 5 seconds
 await dealsQueue.upsertJobScheduler(
   ReservationJobName.PAYMENT_CHECK,
-  { every: 2000 },
+  { every: PAYMENT_CHECK_INTERVAL_MS },
   { name: ReservationJobName.PAYMENT_CHECK }
 );
 
-new Worker(
+const dealsWorker = new Worker(
   DEALS_QUEUE_NAME,
   async (job) => {
     switch (job.name) {
@@ -52,10 +66,39 @@ new Worker(
         console.warn(`[deals] Unknown job: ${job.name}`);
     }
   },
-  // Concurrency > 1 so a slow payment.check (HTTP calls to the mock service)
-  // doesn't block the 2s expiry scan behind it.
-  { connection, concurrency: 10 }
+  { connection, concurrency: WORKER_CONCURRENCY }
 );
 
-console.log('[worker] Started maintenance and deals workers');
+console.log(
+  `[worker] Started (env=${process.env.NODE_ENV ?? 'development'}, ` +
+  `expire=${EXPIRE_INTERVAL_MS}ms, paymentCheck=${PAYMENT_CHECK_INTERVAL_MS}ms, ` +
+  `concurrency=${WORKER_CONCURRENCY})`
+);
+
+// ── Graceful shutdown (Fix 5) ─────────────────────────────────────────────────
+// Render sends SIGTERM before killing the container. We close workers first so
+// in-flight jobs finish (or are re-queued by BullMQ), then drain the queues.
+async function shutdown(signal: string) {
+  console.log(`[worker] ${signal} received — shutting down gracefully`);
+  try {
+    // Stop accepting new jobs; wait up to 30 s for in-flight jobs to finish.
+    await Promise.all([
+      dealsWorker.close(),
+      maintenanceWorker.close(),
+    ]);
+    // Close queue connections (flushes scheduler state to Redis).
+    await Promise.all([
+      dealsQueue.close(),
+      maintenanceQueue.close(),
+    ]);
+    console.log('[worker] Clean shutdown complete');
+    process.exit(0);
+  } catch (err) {
+    console.error('[worker] Error during shutdown:', err);
+    process.exit(1);
+  }
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT',  () => shutdown('SIGINT'));
 

@@ -1,0 +1,88 @@
+services:
+  # ── API ────────────────────────────────────────────────────────────────────
+  - type: web
+    name: dealdrop-api
+    runtime: node
+    region: oregon
+    plan: free
+    rootDir: .
+    buildCommand: npm ci && npm run generate -w @dealdrop/db && npx prisma migrate deploy --schema packages/db/prisma/schema.prisma
+    startCommand: npm run start -w @dealdrop/api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false          # paste in Render dashboard
+      - key: REDIS_URL
+        sync: false
+      - key: API_PORT
+        value: "3000"
+      - key: APP_ORIGIN
+        sync: false          # your Vercel URL e.g. https://dealdrop.vercel.app
+      - key: SWAGGER_ORIGIN
+        sync: false          # your Render API URL e.g. https://dealdrop-api.onrender.com
+      - key: SESSION_TTL_HOURS
+        value: "8"
+      - key: PAYMENT_URL
+        sync: false          # https://dealdrop-payment-mock.onrender.com
+      - key: PAYMENT_TIMEOUT_MS
+        value: "5000"
+      - key: PAYMENT_GRACE_MS
+        value: "60000"
+      - key: LOAD_TEST_MODE
+        value: "false"
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+  # ── Worker ─────────────────────────────────────────────────────────────────
+  - type: worker
+    name: dealdrop-worker
+    runtime: node
+    region: oregon
+    plan: free
+    rootDir: .
+    buildCommand: npm ci && npm run generate -w @dealdrop/db
+    startCommand: npm run start -w @dealdrop/worker
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: PAYMENT_URL
+        sync: false          # https://dealdrop-payment-mock.onrender.com
+      - key: PAYMENT_TIMEOUT_MS
+        value: "5000"
+      - key: PAYMENT_GRACE_MS
+        value: "60000"
+      - key: LOAD_TEST_MODE
+        value: "false"
+
+  # ── Payment Mock ───────────────────────────────────────────────────────────
+  - type: web
+    name: dealdrop-payment-mock
+    runtime: node
+    region: oregon
+    plan: free
+    rootDir: .
+    buildCommand: npm ci
+    startCommand: npm run start -w @dealdrop/payment-mock
+    envVars:
+      - key: PAYMENT_MOCK_PORT
+        value: "4000"
+      - key: MOCK_DELAY_MS
+        value: "500"
+      - key: MOCK_DECLINE_RATE
+        value: "0.1"
+      - key: MOCK_TIMEOUT_RATE
+        value: "0.05"
+      - key: PAYMENT_GRACE_MS
+        value: "60000"
+      - key: LOAD_TEST_MODE
+        value: "false"

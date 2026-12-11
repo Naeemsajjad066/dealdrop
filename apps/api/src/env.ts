@@ -22,10 +22,10 @@ const envSchema = z.object({
   PAYMENT_TIMEOUT_MS: z.string().default('5000').transform(Number),
   PAYMENT_GRACE_MS: z.string().default('60000').transform(Number),
   
-  // Cloudinary
-  CLOUDINARY_CLOUD_NAME: z.string().min(1),
-  CLOUDINARY_API_KEY: z.string().min(1),
-  CLOUDINARY_API_SECRET: z.string().min(1),
+  // Cloudinary — required in production, optional in local dev (falls back to disk)
+  CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
+  CLOUDINARY_API_KEY: z.string().min(1).optional(),
+  CLOUDINARY_API_SECRET: z.string().min(1).optional(),
 
   // Testing
   LOAD_TEST_MODE: z.string().default('false').transform(val => val === 'true'),
