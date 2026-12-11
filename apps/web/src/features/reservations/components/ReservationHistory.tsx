@@ -18,7 +18,7 @@ interface ReservationHistoryProps {
 
 export function ReservationHistory({ reservation }: ReservationHistoryProps) {
   const [expanded, setExpanded] = useState(false);
-  const { data, isLoading, isError } = useReservationHistory(reservation.id);
+  const { data, isLoading } = useReservationHistory(reservation.id);
 
   // Build events from the history endpoint, or fall back to created/updated times.
   const events: TimelineEvent[] = (() => {

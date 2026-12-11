@@ -16,7 +16,7 @@ import { QuantityStepper } from '@/components/domain/QuantityStepper';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { formatMoney } from '@/lib/money';
-import { getErrorMessage, isErrorCode } from '@/lib/errors';
+import { getErrorMessage } from '@/lib/errors';
 import { useReserveMutation, useMyReservations } from '../hooks';
 import { computeUsage, maxQuantity } from '../usage';
 import type { components } from '@/api/schema';
@@ -48,7 +48,6 @@ export function ReservePanel({ deal }: ReservePanelProps) {
   const clampedQty = Math.min(quantity, Math.max(1, max));
 
   const isLive = deal.status === 'LIVE';
-  const isSoldOut = deal.status === 'SOLD_OUT';
   const isLimitReached = isLive && max === 0 && usage >= deal.perCustomerLimit;
   const isStockExhausted = isLive && max === 0 && !isLimitReached;
 

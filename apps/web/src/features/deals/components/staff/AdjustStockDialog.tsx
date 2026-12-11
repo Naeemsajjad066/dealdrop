@@ -35,7 +35,7 @@ export function AdjustStockDialog({ deal, open, onOpenChange }: AdjustStockDialo
     reset,
     formState: { errors },
   } = useForm<AdjustStockFormValues>({
-    resolver: zodResolver(adjustStockSchema),
+    resolver: zodResolver(adjustStockSchema) as Parameters<typeof useForm<AdjustStockFormValues>>[0]['resolver'],
     defaultValues: { delta: 0, reason: '' },
   });
 

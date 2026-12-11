@@ -16,7 +16,6 @@ function makeReservation(
     userId: 'user-1',
     quantity: 1,
     unitPrice: 1000,
-    status: overrides.status,
     expiresAt: new Date(Date.now() + 600_000).toISOString(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
