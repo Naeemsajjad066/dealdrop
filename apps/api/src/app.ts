@@ -2,6 +2,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import swaggerUi from 'swagger-ui-express';
 import { prisma } from '@dealdrop/db';
+import { getEnv } from './env.js';
 import { 
   requestIdMiddleware, 
   morganMiddleware,
@@ -20,6 +21,35 @@ import paymentsRouter from './modules/payments/payments.routes.js';
 import uploadsRouter from './modules/uploads/uploads.routes.js';
 
 const app = express();
+
+// ── CORS ─────────────────────────────────────────────────────────────────────
+// Must be first so preflight OPTIONS requests get headers before hitting any
+// other middleware. Credentials=true is required for the HttpOnly session cookie.
+app.use((req, res, next) => {
+  const env = getEnv();
+  const allowed = [env.APP_ORIGIN, env.SWAGGER_ORIGIN].filter(Boolean);
+  const origin = req.get('origin');
+
+  if (origin && allowed.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,Idempotency-Key,Accept'
+  );
+
+  // Respond to preflight immediately
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+
+  next();
+});
 
 // Global middleware
 app.use(requestIdMiddleware);
