@@ -1,8 +1,6 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import swaggerUi from 'swagger-ui-express';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { prisma } from '@dealdrop/db';
 import { 
   requestIdMiddleware, 
@@ -20,9 +18,6 @@ import dealsRoutes from './modules/deals/deals.routes.js';
 import { dealsReservationRouter, reservationsRouter } from './modules/reservations/reservations.routes.js';
 import paymentsRouter from './modules/payments/payments.routes.js';
 import uploadsRouter from './modules/uploads/uploads.routes.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const app = express();
 
@@ -130,10 +125,6 @@ app.use('/deals/:dealId/reservations', dealsReservationRouter);
 app.use('/reservations', reservationsRouter);
 app.use('/reservations', paymentsRouter);
 app.use('/uploads', uploadsRouter);
-
-// Serve static uploaded files from the uploads directory at project root
-const uploadsPath = path.join(process.cwd(), 'uploads');
-app.use('/uploads', express.static(uploadsPath));
 
 // 404 handler (must be after all routes)
 app.use(notFoundHandler);

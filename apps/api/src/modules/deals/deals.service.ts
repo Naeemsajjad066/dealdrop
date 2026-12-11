@@ -807,15 +807,22 @@ export class DealsService {
     const paymentFailureRate = payments.length > 0 ? paymentFailures / payments.length : 0;
 
     // Revenue from confirmed reservations
-    const confirmedRows = counts.filter((r) => r.status === 'CONFIRMED');
-    const revenueConfirmed = confirmedRows.reduce(
-      (s, r) => s + (r._sum.quantity ?? 0) * (r._sum.unitPrice ?? 0), 0
-    );
-    const activeStatuses = ['HELD', 'PAYMENT_PENDING', 'CONFIRMED'];
-    const potentialRows  = counts.filter((r) => activeStatuses.includes(r.status));
-    const revenuePotential = potentialRows.reduce(
-      (s, r) => s + (r._sum.quantity ?? 0) * (r._sum.unitPrice ?? 0), 0
-    );
+    // groupBy _sum.unitPrice gives sum of per-unit prices, not line totals.
+    // Query actual line totals (quantity × unitPrice) per reservation directly.
+    const revenueRows = await prisma.reservation.findMany({
+      where: {
+        ...whereReservation,
+        status: { in: ['HELD', 'PAYMENT_PENDING', 'CONFIRMED'] },
+      },
+      select: { status: true, quantity: true, unitPrice: true },
+    });
+
+    const revenueConfirmed = revenueRows
+      .filter((r) => r.status === 'CONFIRMED')
+      .reduce((s, r) => s + r.quantity * r.unitPrice, 0);
+
+    const revenuePotential = revenueRows
+      .reduce((s, r) => s + r.quantity * r.unitPrice, 0);
 
     // Average hold used (seconds between createdAt and updatedAt for CONFIRMED)
     const confirmedReservations = await prisma.reservation.findMany({

@@ -1,74 +1,77 @@
 import type { Request, Response } from 'express';
 import multer from 'multer';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import fs from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { v2 as cloudinary } from 'cloudinary';
+import { getEnv } from '../../env.js';
 
-// Get current directory in ES modules
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Configure Cloudinary on first use
+function getCloudinary() {
+  const env = getEnv();
+  cloudinary.config({
+    cloud_name: env.CLOUDINARY_CLOUD_NAME,
+    api_key: env.CLOUDINARY_API_KEY,
+    api_secret: env.CLOUDINARY_API_SECRET,
+  });
+  return cloudinary;
+}
 
-// Ensure uploads directory exists
-const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
-fs.mkdir(UPLOADS_DIR, { recursive: true }).catch(console.error);
-
-// Configure multer for file storage
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, UPLOADS_DIR);
-  },
-  filename: (_req, file, cb) => {
-    // Generate unique filename: uuid.ext
-    const ext = path.extname(file.originalname);
-    const filename = `${randomUUID()}${ext}`;
-    cb(null, filename);
-  },
-});
-
-// File filter - only accept images
-const fileFilter = (_req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-  if (allowedMimes.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(new Error('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.'));
-  }
-};
-
-// Configure multer
+// Use memory storage — buffers the file, no temp files on disk
 const multerUpload = multer({
-  storage,
-  fileFilter,
-  limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB max file size
+  storage: multer.memoryStorage(),
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.'));
+    }
   },
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
 });
 
 /**
+ * Upload buffer to Cloudinary via upload_stream.
+ * Returns the secure HTTPS URL.
+ */
+function uploadToCloudinary(buffer: Buffer, mimetype: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const cloud = getCloudinary();
+    const stream = cloud.uploader.upload_stream(
+      {
+        folder: 'dealdrop/deals',
+        resource_type: 'image',
+        format: mimetype === 'image/gif' ? 'gif' : 'webp', // convert everything but GIFs to WebP
+        transformation: [{ quality: 'auto', fetch_format: 'auto' }],
+      },
+      (error, result) => {
+        if (error || !result) {
+          reject(error ?? new Error('Cloudinary upload returned no result'));
+        } else {
+          resolve(result.secure_url);
+        }
+      },
+    );
+    stream.end(buffer);
+  });
+}
+
+/**
  * POST /uploads/image
- * Upload a single image file
+ * Upload a single image; returns its Cloudinary secure URL.
  */
 export const upload = [
   multerUpload.single('image'),
   async (req: Request, res: Response) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: 'No file uploaded' });
-      }
-
-      // Return the URL path to access the uploaded image
-      const imageUrl = `/uploads/${req.file.filename}`;
-
-      res.json({
-        imageUrl,
-        filename: req.file.filename,
-        size: req.file.size,
-        mimetype: req.file.mimetype,
-      });
-    } catch (error) {
-      console.error('Upload error:', error);
-      res.status(500).json({ error: 'Upload failed' });
+    if (!req.file) {
+      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'No file uploaded' } });
+      return;
     }
+
+    const imageUrl = await uploadToCloudinary(req.file.buffer, req.file.mimetype);
+
+    res.json({
+      imageUrl,
+      size: req.file.size,
+      mimetype: req.file.mimetype,
+    });
   },
 ];

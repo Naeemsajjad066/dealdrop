@@ -51,10 +51,9 @@ export function ImageUpload({
       const formData = new FormData();
       formData.append('image', file);
       const response = await http.upload<{ imageUrl: string }>('/uploads/image', formData);
-      const apiBase = import.meta.env.VITE_API_BASE ?? '/api';
-      const fullUrl = `${apiBase}${response.imageUrl}`;
-      setPreview(fullUrl);
-      onChange(fullUrl);
+      // response.imageUrl is a full Cloudinary HTTPS URL — use it directly
+      setPreview(response.imageUrl);
+      onChange(response.imageUrl);
     } catch {
       setUploadError('Upload failed. Please try again.');
     } finally {
