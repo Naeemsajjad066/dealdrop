@@ -26,11 +26,15 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     const env = getEnv();
     const maxAge = env.SESSION_TTL_HOURS * 60 * 60 * 1000;
 
-    // Set HttpOnly, Secure, SameSite cookie
+    // SameSite=None + Secure is required when the API and frontend are on
+    // different domains (e.g. onrender.com vs vercel.app). The browser will
+    // not send SameSite=Lax cookies on cross-origin requests.
+    const crossOrigin = env.NODE_ENV === 'production';
+
     res.cookie('session', token, {
       httpOnly: true,
-      secure: env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: crossOrigin,           // must be true when sameSite=none
+      sameSite: crossOrigin ? 'none' : 'lax',
       maxAge,
     });
 
@@ -51,7 +55,13 @@ export async function logout(req: Request, res: Response, next: NextFunction) {
       await authService.logout(tokenHash);
     }
 
-    res.clearCookie('session');
+    const env = getEnv();
+    const crossOrigin = env.NODE_ENV === 'production';
+    res.clearCookie('session', {
+      httpOnly: true,
+      secure: crossOrigin,
+      sameSite: crossOrigin ? 'none' : 'lax',
+    });
     res.json({ message: 'Logged out successfully' });
   } catch (error) {
     next(error);
