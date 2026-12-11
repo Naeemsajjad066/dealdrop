@@ -35,7 +35,8 @@ export function AdjustStockDialog({ deal, open, onOpenChange }: AdjustStockDialo
     reset,
     formState: { errors },
   } = useForm<AdjustStockFormValues>({
-    resolver: zodResolver(adjustStockSchema) as Parameters<typeof useForm<AdjustStockFormValues>>[0]['resolver'],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver: zodResolver(adjustStockSchema) as any,
     defaultValues: { delta: 0, reason: '' },
   });
 

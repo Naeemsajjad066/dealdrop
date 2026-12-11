@@ -13,20 +13,11 @@ import { ROUTES } from '@/constants/routes.constants';
 import { ReservePanel } from '@/features/reservations/components/ReservePanel';
 import { cn } from '@/lib/cn';
 import { discountPercent, formatMoney } from '@/lib/money';
-import { type DealStatus } from '@/lib/status';
 import { isUuid } from '@/lib/uuid';
 import { DealDetailSkeleton } from '../components/customer/DealDetailSkeleton';
 import { DealHero } from '../components/customer/DealHero';
 import { DealMeta } from '../components/customer/DealMeta';
 import { useDealDetailLive } from '../hooks/useDealDetailLive';
-
-const _STATUS_DOT_CLASS: Record<DealStatus, string> = {
-  DRAFT: 'bg-ink-muted opacity-50',
-  SCHEDULED: 'bg-accent',
-  LIVE: 'bg-success animate-pulse',
-  SOLD_OUT: 'bg-danger',
-  ENDED: 'bg-ink-muted opacity-50',
-};
 
 function DealNotFound() {
   return (
