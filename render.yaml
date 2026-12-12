@@ -6,7 +6,7 @@ services:
     region: oregon
     plan: free
     rootDir: .
-    buildCommand: npm ci && npm run generate -w @dealdrop/db && npx prisma migrate deploy --schema packages/db/prisma/schema.prisma
+    buildCommand: npm ci && npm run generate -w @dealdrop/db
     startCommand: npm run start -w @dealdrop/api
     healthCheckPath: /health
     envVars:
