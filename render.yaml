@@ -76,7 +76,10 @@ services:
     rootDir: .
     buildCommand: npm ci
     startCommand: npm run start -w @dealdrop/payment-mock
+    healthCheckPath: /health
     envVars:
+      - key: PAYMENT_MOCK_DATABASE_URL
+        sync: false          # separate Neon DB — isolated from main app DB
       - key: PAYMENT_MOCK_PORT
         value: "4000"
       - key: MOCK_DELAY_MS
