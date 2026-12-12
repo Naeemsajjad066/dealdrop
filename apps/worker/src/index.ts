@@ -3,6 +3,8 @@ import { createServer } from 'node:http';
 import { QUEUE_NAME, DEALS_QUEUE_NAME, DealJobName, ReservationJobName } from '@dealdrop/shared';
 import { processGoLive } from './jobs/deal.go-live.js';
 import { processEndDeal } from './jobs/deal.end.js';
+import { processScanGoLive } from './jobs/deal.scan-go-live.js';
+import { processScanEnd } from './jobs/deal.scan-end.js';
 import { processExpireReservations } from './jobs/reservation.expire.js';
 import { processPaymentCheck } from './jobs/payment.check.js';
 
@@ -18,6 +20,8 @@ const isProd = process.env.NODE_ENV === 'production';
 const EXPIRE_INTERVAL_MS        = isProd ? 15_000 :  2_000;
 const PAYMENT_CHECK_INTERVAL_MS = isProd ? 20_000 :  2_000;
 const HEARTBEAT_INTERVAL_MS     = isProd ? 60_000 : 10_000;
+// Deal scans run every 30s prod / 5s local — cheap DB queries, catch missed transitions
+const SCAN_DEAL_INTERVAL_MS     = isProd ? 30_000 :  5_000;
 const WORKER_CONCURRENCY        = isProd ? 3 : 10;
 
 // ── Health server — start FIRST so Render's port scan passes immediately ─────
@@ -74,13 +78,28 @@ await dealsQueue.upsertJobScheduler(
   { name: ReservationJobName.PAYMENT_CHECK }
 );
 
+// Repeating safety-net scans — catch deals missed by delayed jobs after restarts
+await dealsQueue.upsertJobScheduler(
+  DealJobName.SCAN_GO_LIVE,
+  { every: SCAN_DEAL_INTERVAL_MS },
+  { name: DealJobName.SCAN_GO_LIVE }
+);
+
+await dealsQueue.upsertJobScheduler(
+  DealJobName.SCAN_END,
+  { every: SCAN_DEAL_INTERVAL_MS },
+  { name: DealJobName.SCAN_END }
+);
+
 const dealsWorker = new Worker(
   DEALS_QUEUE_NAME,
   async (job) => {
     switch (job.name) {
-      case DealJobName.GO_LIVE:        return processGoLive(job);
-      case DealJobName.END:            return processEndDeal(job);
-      case ReservationJobName.EXPIRE:  return processExpireReservations();
+      case DealJobName.GO_LIVE:              return processGoLive(job);
+      case DealJobName.END:                  return processEndDeal(job);
+      case DealJobName.SCAN_GO_LIVE:         return processScanGoLive();
+      case DealJobName.SCAN_END:             return processScanEnd();
+      case ReservationJobName.EXPIRE:        return processExpireReservations();
       case ReservationJobName.PAYMENT_CHECK: return processPaymentCheck();
       default: console.warn(`[deals] Unknown job: ${job.name}`);
     }
