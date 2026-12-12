@@ -140,7 +140,9 @@ async function makeAsyncSqliteStore(): Promise<Store> {
 
 const dbUrl = process.env.PAYMENT_MOCK_DATABASE_URL;
 
-// Export a promise that resolves to the store — index.ts awaits this once at startup.
 export const storeReady: Promise<Store> = dbUrl
-  ? makePostgresStore(dbUrl)
+  ? makePostgresStore(dbUrl).catch((err) => {
+      console.error('[payment-mock] Postgres connection failed, falling back to SQLite:', err.message);
+      return makeAsyncSqliteStore();
+    })
   : makeAsyncSqliteStore();

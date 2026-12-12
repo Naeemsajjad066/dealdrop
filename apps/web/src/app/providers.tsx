@@ -1,13 +1,19 @@
 import { type ReactNode } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, useIsFetching } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { queryClient } from './queryClient';
 import { useServerTime } from '@/hooks/useServerTime';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { SlowConnectionBanner } from '@/components/common/SlowConnectionBanner';
 
 function ServerTimeSync() {
   useServerTime();
   return null;
+}
+
+function GlobalSlowBanner() {
+  const fetching = useIsFetching();
+  return <SlowConnectionBanner active={fetching > 0} />;
 }
 
 interface ProvidersProps {
@@ -19,6 +25,7 @@ function Providers({ children }: ProvidersProps) {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={300}>
         <ServerTimeSync />
+        <GlobalSlowBanner />
         {children}
         <Toaster
           position="bottom-right"
