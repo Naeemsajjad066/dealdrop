@@ -49,17 +49,14 @@ interface UseSSEOptions {
 export function useSSE({ dealIds = [], enabled = true }: UseSSEOptions = {}): SSEStatus {
   const qc = useQueryClient();
   const { setConnected } = useSSEContext();
-  const [status, setStatus] = useState<SSEStatus>(enabled ? 'connecting' : 'disabled');
+  // 'disabled' is derived, never stored — avoids sync setState in render paths.
+  const [connState, setConnState] = useState<'connecting' | 'connected' | 'error'>('connecting');
 
   // Track the previous status to detect reconnect transitions
   const prevStatusRef = useRef<SSEStatus>('connecting');
 
   useEffect(() => {
-    if (!enabled) {
-      setStatus('disabled');
-      setConnected(false);
-      return;
-    }
+    if (!enabled) return;
 
     // Build query string
     const params = new URLSearchParams();
@@ -69,15 +66,14 @@ export function useSSE({ dealIds = [], enabled = true }: UseSSEOptions = {}): SS
     const url = `/events${qs ? `?${qs}` : ''}`;
     const es = new EventSource(url, { withCredentials: true });
 
-    setStatus('connecting');
-
+    // Event callbacks (not effect body) own the state transitions.
     es.onopen = () => {
-      setStatus('connected');
+      setConnState('connected');
       setConnected(true);
     };
 
     es.onerror = () => {
-      setStatus('error');
+      setConnState('error');
       setConnected(false);
       // EventSource will automatically retry — no manual reconnect needed
     };
@@ -101,15 +97,17 @@ export function useSSE({ dealIds = [], enabled = true }: UseSSEOptions = {}): SS
   // Catch-up refetch: when transitioning from error/connecting → connected,
   // invalidate all deals and reservations to pick up missed state changes.
   useEffect(() => {
-    const prev = prevStatusRef.current;
-    if (status === 'connected' && (prev === 'error' || prev === 'connecting')) {
-      void qc.invalidateQueries({ queryKey: dealKeys.all });
-      void qc.invalidateQueries({ queryKey: reservationKeys.all });
+    if (enabled && connState === 'connected') {
+      const prev = prevStatusRef.current;
+      if (prev === 'error' || prev === 'connecting') {
+        void qc.invalidateQueries({ queryKey: dealKeys.all });
+        void qc.invalidateQueries({ queryKey: reservationKeys.all });
+      }
     }
-    prevStatusRef.current = status;
-  }, [status, qc]);
+    prevStatusRef.current = enabled ? connState : 'disabled';
+  }, [connState, enabled, qc]);
 
-  return status;
+  return enabled ? connState : 'disabled';
 }
 
 // ── Event → cache invalidation map ───────────────────────────────────────────

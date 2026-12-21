@@ -26,6 +26,8 @@ const options: swaggerJsdoc.Options = {
       { name: 'Deals',        description: 'Deal CRUD and lifecycle' },
       { name: 'Reservations', description: 'Reserve, list, cancel' },
       { name: 'Payments',     description: 'Pay a held reservation' },
+      { name: 'Events',       description: 'Server-Sent Events stream for real-time updates' },
+      { name: 'Uploads',      description: 'Deal image uploads' },
       { name: 'Health',       description: 'Service health check' },
     ],
 
@@ -439,6 +441,8 @@ const options: swaggerJsdoc.Options = {
     join(srcDir, 'modules/deals/deals.routes.ts'),
     join(srcDir, 'modules/reservations/reservations.routes.ts'),
     join(srcDir, 'modules/payments/payments.routes.ts'),
+    join(srcDir, 'modules/events/events.routes.ts'),
+    join(srcDir, 'modules/uploads/uploads.routes.ts'),
     join(srcDir, 'app.ts'),
   ],
 };

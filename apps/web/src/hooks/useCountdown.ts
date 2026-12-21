@@ -22,32 +22,35 @@ export function useCountdown(targetIso: string | null | undefined): CountdownPar
     return msToParts(msUntil(targetIso));
   });
 
-  const targetRef = useRef(targetIso);
-  targetRef.current = targetIso;
+  // Interval handle lives in a ref so the done-branch inside tick() can clear
+  // it. The ref is only ever read/written inside the effect, never render.
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    if (!targetIso) {
-      setParts(DONE_STATE);
-      return;
-    }
+    if (!targetIso) return;
 
-    let id: ReturnType<typeof setInterval> | undefined;
+    const target = targetIso;
 
     function tick() {
-      const ms = msUntil(targetRef.current ?? '');
-      const next = msToParts(ms);
+      const next = msToParts(msUntil(target));
       setParts(next);
-      if (next.isDone && id !== undefined) {
-        clearInterval(id);
+      if (next.isDone && intervalRef.current !== null) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
       }
     }
 
     tick(); // Immediate first tick
 
-    id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    intervalRef.current = setInterval(tick, 1000);
+    return () => {
+      if (intervalRef.current !== null) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+    };
   }, [targetIso]);
 
-  return parts;
+  // While paused (no target) the derived result is DONE — no state write needed.
+  return targetIso ? parts : DONE_STATE;
 }

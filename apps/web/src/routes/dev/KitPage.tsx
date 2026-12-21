@@ -60,13 +60,16 @@ const TIMELINE_EVENTS: TimelineEvent[] = [
   { id: '3', label: 'Held', timestamp: new Date(Date.now() - 60_000).toISOString(), actor: 'You' },
 ];
 
+// Countdown demo targets are computed once at module load — computing them in
+// the component body would call the impure Date.now() during render.
+const TARGET_60S = new Date(Date.now() + 60_000).toISOString();
+const TARGET_DONE = new Date(Date.now() - 1000).toISOString();
+
 export function KitPage() {
   const [qty, setQty] = useState(1);
   const [card, setCard] = useState('');
   const [chip, setChip] = useState('all');
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const target60s = new Date(Date.now() + 60_000).toISOString();
-  const targetDone = new Date(Date.now() - 1000).toISOString();
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
@@ -166,10 +169,10 @@ export function KitPage() {
       {/* Countdown */}
       <Section title="Countdown">
         <div className="flex flex-col gap-3">
-          <Countdown target={target60s} size="hero" />
-          <Countdown target={target60s} size="title" />
-          <Countdown target={target60s} size="inline" />
-          <Countdown target={targetDone} doneLabel="Starting..." />
+          <Countdown target={TARGET_60S} size="hero" />
+          <Countdown target={TARGET_60S} size="title" />
+          <Countdown target={TARGET_60S} size="inline" />
+          <Countdown target={TARGET_DONE} doneLabel="Starting..." />
         </div>
       </Section>
 

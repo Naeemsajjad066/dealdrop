@@ -33,7 +33,7 @@ export function useDealList() {
 
   const deals = useMemo(
     () => (data?.deals ? sortDeals(data.deals) : []),
-    [data?.deals],
+    [data],
   );
 
   const visibleDeals = useMemo(
