@@ -244,8 +244,9 @@ export class PaymentsService {
         select: { id: true, status: true, amount: true },
       });
 
-      if (!payment || payment.status !== 'PENDING') {
-        // Already handled (idempotency guard)
+      if (!payment || (payment.status !== 'PENDING' && payment.status !== 'FAILED')) {
+        // Already handled (idempotency guard) — payment is in a terminal state
+        // that is not FAILED, so the reservation is already resolved.
         const reservation = await tx.reservation.findUnique({
           where: { id: reservationId },
           select: reservationSelect,

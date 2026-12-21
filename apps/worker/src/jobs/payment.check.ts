@@ -110,27 +110,43 @@ async function applyResult(
       where: { chargeKey },
       select: { status: true },
     });
+
     if (existing?.status === 'PENDING') {
       await prisma.payment.update({
         where: { chargeKey },
         data: { status: 'FAILED', needsReview: true },
       });
       console.warn(`[payment.check] Charge ${chargeKey} marked FAILED and flagged for review`);
+    } else if (existing?.status === 'FAILED') {
+      // Payment already marked FAILED but reservation may still be PAYMENT_PENDING
+      // (this happens when the worker crashed after marking FAILED but before
+      // updating the reservation). Fall through with DECLINED to unblock it.
+      console.warn(`[payment.check] Charge ${chargeKey} already FAILED — checking reservation status`);
+    } else {
+      // Already resolved (APPROVED, DECLINED, etc.) — nothing to do
+      console.info(`[payment.check] Charge ${chargeKey} is ${existing?.status ?? 'missing'}, skipping`);
+      return;
     }
+
     // Treat as DECLINED so the reservation is unblocked below
     mockStatus = 'DECLINED';
   }
 
   await prisma.$transaction(async (tx) => {
-    // Idempotency guard — only proceed if payment is still PENDING
-    // (FAILED was already updated above; anything else is already resolved)
+    // Idempotency guard — only proceed if payment is PENDING or FAILED
+    // (FAILED payments may have an unresolved reservation that needs unblocking)
     const payment = await tx.payment.findUnique({
       where: { chargeKey },
       select: { id: true, status: true },
     });
 
-    if (!payment || payment.status !== 'PENDING') {
-      console.info(`[payment.check] Payment ${chargeKey} is ${payment?.status ?? 'missing'}, skipping`);
+    if (!payment) {
+      console.info(`[payment.check] Payment ${chargeKey} not found, skipping`);
+      return;
+    }
+
+    if (payment.status !== 'PENDING' && payment.status !== 'FAILED') {
+      console.info(`[payment.check] Payment ${chargeKey} is ${payment.status}, skipping`);
       return;
     }
 
