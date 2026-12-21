@@ -2,6 +2,7 @@ import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
 import { AppError, ErrorCodes } from '@dealdrop/shared';
 import { dealsService } from '../deals/deals.service.js';
 import { reservationSelect } from './reservations.constants.js';
+import { publishDealEvent, publishReservationEvent } from '../../lib/sse-publish.js';
 import type { CreateReservationInput, ListReservationsQuery } from './reservations.schemas.js';
 import type { Prisma } from '@prisma/client';
 
@@ -31,7 +32,7 @@ export class ReservationsService {
     const endpoint = `/deals/${dealId}/reservations`;
     const idempotencyWhere = { userId_endpoint_key: { userId, endpoint, key: idempotencyKey } };
 
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // 1. Claim idempotency key
       const idempotency = await tx.idempotencyKey.findUnique({ where: idempotencyWhere });
 
@@ -157,8 +158,44 @@ export class ReservationsService {
         data: { responseStatus: 201, responseBody: { reservation } },
       });
 
-      return { statusCode: 201, body: { reservation } };
+      // Internal publish payload — stock/status derived here so no second
+      // database read is needed after commit (keeps unit-test prisma mocks small).
+      return {
+        statusCode: 201,
+        body: { reservation },
+        _sseDealStock: newStock,
+        _sseDealStatus: newStock === 0 ? 'SOLD_OUT' : deal.status,
+        _sseReservationId: reservation.id,
+      };
     });
+
+    // Publish deal stock update after the transaction commits.
+    // Best-effort — void so a Redis blip never fails the HTTP response.
+    const published = result as {
+      statusCode?: number;
+      _sseDealStock?: number;
+      _sseDealStatus?: string;
+      _sseReservationId?: string;
+    };
+    if (published.statusCode === 201) {
+      void publishDealEvent(dealId, {
+        type: 'deal.stock_updated',
+        dealId,
+        data: {
+          availableStock: published._sseDealStock as number,
+          status: published._sseDealStatus as string,
+        },
+      });
+      // Notify the reserving user their reservation is now HELD
+      void publishReservationEvent(userId, {
+        type: 'reservation.status_changed',
+        reservationId: published._sseReservationId as string,
+        dealId,
+        data: { status: 'HELD', previousStatus: '' },
+      });
+    }
+
+    return result;
   }
 
   /**
@@ -192,7 +229,7 @@ export class ReservationsService {
 
     const dealId = preview.dealId;
 
-    await prisma.$transaction(async (tx) => {
+    const cancelResult = await prisma.$transaction(async (tx) => {
       // 1. Lock deal first (required lock order: deal → reservation)
       const deal = await lockDeal(tx, dealId);
 
@@ -239,10 +276,38 @@ export class ReservationsService {
           reason: 'Customer cancelled reservation',
         },
       });
+
+      // Internal publish payload — derived inside the transaction so no
+      // post-commit deal re-read is needed.
+      return {
+        _sseDealStock: deal.availableStock + reservation.quantity,
+        _sseDealStatus: deal.status,
+      };
     });
 
-    // 5. Transition SOLD_OUT → LIVE outside transaction — reads committed stock
+    // 5. Transition SOLD_OUT → LIVE outside transaction — reads committed stock.
+    //    transitionBackToLiveIfNeeded publishes its own status_changed +
+    //    stock_updated events with the reopened status when it flips the deal.
     await dealsService.transitionBackToLiveIfNeeded(dealId);
+
+    if (cancelResult) {
+      const published = cancelResult as { _sseDealStock?: number; _sseDealStatus?: string };
+      void publishDealEvent(dealId, {
+        type: 'deal.stock_updated',
+        dealId,
+        data: {
+          availableStock: published._sseDealStock as number,
+          status: published._sseDealStatus as string,
+        },
+      });
+    }
+
+    void publishReservationEvent(userId, {
+      type: 'reservation.status_changed',
+      reservationId,
+      dealId,
+      data: { status: 'CANCELLED', previousStatus: 'HELD' },
+    });
 
     return prisma.reservation.findUnique({
       where: { id: reservationId },

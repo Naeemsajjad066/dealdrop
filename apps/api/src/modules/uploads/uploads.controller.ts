@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs/promises';
@@ -81,9 +81,9 @@ const diskUpload   = multer({ storage: diskStorage,            fileFilter: FILE_
  * Accepts a multipart `image` field.
  * Returns { imageUrl } — a Cloudinary HTTPS URL in production, a local path in dev.
  */
-export const upload = [
+export const upload: RequestHandler[] = [
   // Pick the right multer middleware at request time.
-  (req: Request, res: Response, next: Parameters<typeof memoryUpload.single>[1]) => {
+  (req: Request, res: Response, next: NextFunction) => {
     const handler = isCloudinaryConfigured()
       ? memoryUpload.single('image')
       : diskUpload.single('image');

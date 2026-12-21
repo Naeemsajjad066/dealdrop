@@ -1,4 +1,5 @@
 import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
+import { publishDealEvent, publishReservationEvent } from '../lib/publish.js';
 
 /**
  * Job: reservation.expire (repeating)
@@ -40,13 +41,13 @@ export async function processExpireReservations() {
 }
 
 async function expireSingle(reservationId: string, dealId: string) {
-  const returnedQuantity = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     // 1. Lock deal first (FOR UPDATE — required lock order: deal → reservation)
     const deal = await lockDeal(tx, dealId);
 
     if (!deal) {
       console.warn(`[reservation.expire] Deal ${dealId} not found, skipping`);
-      return 0;
+      return null;
     }
 
     // 2. Lock reservation and re-check — idempotency guard
@@ -54,7 +55,7 @@ async function expireSingle(reservationId: string, dealId: string) {
 
     if (!reservation) {
       console.warn(`[reservation.expire] Reservation ${reservationId} not found, skipping`);
-      return 0;
+      return null;
     }
 
     // Use clock_timestamp() for real-time check after acquiring locks
@@ -62,12 +63,12 @@ async function expireSingle(reservationId: string, dealId: string) {
 
     if (reservation.status !== 'HELD') {
       console.info(`[reservation.expire] Reservation ${reservationId} is ${reservation.status}, skipping`);
-      return 0;
+      return null;
     }
 
     if (reservation.expiresAt > currentTime) {
       console.info(`[reservation.expire] Reservation ${reservationId} not yet expired, skipping`);
-      return 0;
+      return null;
     }
 
     // 3. Mark as EXPIRED
@@ -107,29 +108,55 @@ async function expireSingle(reservationId: string, dealId: string) {
       `[reservation.expire] Expired ${reservationId}, returned ${reservation.quantity} unit(s) to deal ${dealId}`
     );
 
-    return reservation.quantity;
+    return { quantity: reservation.quantity, userId: reservation.userId };
   });
+
+  if (!result) return;
 
   // 5. Transition SOLD_OUT → LIVE if applicable
   // Done outside the transaction so it reads the committed stock value
-  if (returnedQuantity > 0) {
-    const deal = await prisma.deal.findUnique({
-      where: { id: dealId },
-      select: { id: true, status: true, availableStock: true, endAt: true },
-    });
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    select: { id: true, status: true, availableStock: true, endAt: true },
+  });
 
-    if (
-      deal &&
-      deal.status === 'SOLD_OUT' &&
-      deal.availableStock > 0 &&
-      deal.endAt &&
-      deal.endAt > new Date()
-    ) {
-      await prisma.deal.update({
-        where: { id: dealId },
-        data: { status: 'LIVE' },
-      });
-      console.info(`[reservation.expire] Deal ${dealId} transitioned SOLD_OUT → LIVE`);
-    }
+  let finalStatus = deal?.status ?? 'UNKNOWN';
+
+  if (
+    deal &&
+    deal.status === 'SOLD_OUT' &&
+    deal.availableStock > 0 &&
+    deal.endAt &&
+    deal.endAt > new Date()
+  ) {
+    await prisma.deal.update({
+      where: { id: dealId },
+      data: { status: 'LIVE' },
+    });
+    finalStatus = 'LIVE';
+    console.info(`[reservation.expire] Deal ${dealId} transitioned SOLD_OUT → LIVE`);
+
+    void publishDealEvent(dealId, {
+      type: 'deal.status_changed',
+      dealId,
+      data: { status: 'LIVE', previousStatus: 'SOLD_OUT' },
+    });
   }
+
+  // Publish stock update (after SOLD_OUT→LIVE so status reflects committed state)
+  if (deal) {
+    void publishDealEvent(dealId, {
+      type: 'deal.stock_updated',
+      dealId,
+      data: { availableStock: deal.availableStock, status: finalStatus },
+    });
+  }
+
+  // Notify the reservation owner
+  void publishReservationEvent(result.userId, {
+    type: 'reservation.status_changed',
+    reservationId,
+    dealId,
+    data: { status: 'EXPIRED', previousStatus: 'HELD' },
+  });
 }

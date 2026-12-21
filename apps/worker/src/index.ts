@@ -7,6 +7,7 @@ import { processScanGoLive } from './jobs/deal.scan-go-live.js';
 import { processScanEnd } from './jobs/deal.scan-end.js';
 import { processExpireReservations } from './jobs/reservation.expire.js';
 import { processPaymentCheck } from './jobs/payment.check.js';
+import { closePublishClient } from './lib/publish.js';
 
 // ── Validate Redis URL immediately so we fail fast with a clear message ───────
 if (!process.env.REDIS_URL) {
@@ -120,6 +121,7 @@ async function shutdown(signal: string) {
   try {
     await Promise.all([dealsWorker.close(), maintenanceWorker.close()]);
     await Promise.all([dealsQueue.close(), maintenanceQueue.close()]);
+    await closePublishClient();
     healthServer.close();
     console.log('[worker] Clean shutdown complete');
     process.exit(0);

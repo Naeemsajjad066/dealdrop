@@ -2,6 +2,7 @@ import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
 import { AppError, ErrorCodes } from '@dealdrop/shared';
 import { getEnv } from '../../env.js';
 import { reservationSelect } from '../reservations/reservations.constants.js';
+import { publishDealEvent, publishReservationEvent } from '../../lib/sse-publish.js';
 import type { PayReservationInput } from './payments.schemas.js';
 
 /**
@@ -226,6 +227,7 @@ export class PaymentsService {
   /**
    * Apply a payment result from the mock (used by both the pay endpoint and the worker).
    * Only proceeds if the payment is still PENDING — idempotent if run twice.
+   * Publishes reservation + deal SSE events after each outcome.
    */
   async applyPaymentResult(
     reservationId: string,
@@ -235,7 +237,7 @@ export class PaymentsService {
     mockStatus: string,
     idempotencyWhere?: { userId_endpoint_key: { userId: string; endpoint: string; key: string } }
   ) {
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // Re-fetch payment — only apply if still PENDING
       const payment = await tx.payment.findUnique({
         where: { chargeKey },
@@ -248,7 +250,7 @@ export class PaymentsService {
           where: { id: reservationId },
           select: reservationSelect,
         });
-        return { statusCode: 200, body: { reservation } };
+        return { statusCode: 200, body: { reservation }, _sseStatus: null as string | null };
       }
 
       // Lock deal → lock reservation (FOR UPDATE, required lock order)
@@ -264,29 +266,15 @@ export class PaymentsService {
       const holdExpired = reservation.expiresAt <= currentTime;
 
       if (mockStatus === 'APPROVED') {
-        // CONFIRMED — ledger entry with delta 0
-        await tx.payment.update({
-          where: { chargeKey },
-          data: { status: 'APPROVED' },
-        });
-
-        await tx.reservation.update({
-          where: { id: reservationId },
-          data: { status: 'CONFIRMED' },
-        });
-
+        await tx.payment.update({ where: { chargeKey }, data: { status: 'APPROVED' } });
+        await tx.reservation.update({ where: { id: reservationId }, data: { status: 'CONFIRMED' } });
         await tx.reservationEvent.create({
           data: { reservationId, actorId: userId, fromStatus: 'PAYMENT_PENDING', toStatus: 'CONFIRMED' },
         });
-
         await tx.stockLedger.create({
           data: {
-            dealId,
-            reservationId,
-            actorId: userId,
-            type: 'CONFIRM',
-            quantity: reservation.quantity,
-            delta: 0, // Stock already decremented at reserve time
+            dealId, reservationId, actorId: userId,
+            type: 'CONFIRM', quantity: reservation.quantity, delta: 0,
             reason: 'Payment confirmed',
           },
         });
@@ -303,29 +291,27 @@ export class PaymentsService {
           });
         }
 
-        return { statusCode: 200, body: { reservation: confirmed } };
+        return {
+          statusCode: 200,
+          body: { reservation: confirmed },
+          _sseStatus: 'CONFIRMED' as string | null,
+          _ssePreviousStatus: 'PAYMENT_PENDING',
+        };
 
       } else if (mockStatus === 'DECLINED' || mockStatus === 'INVALID_CARD') {
         const paymentStatus = mockStatus === 'DECLINED' ? 'DECLINED' : 'INVALID_CARD';
-
-        await tx.payment.update({
-          where: { chargeKey },
-          data: { status: paymentStatus },
-        });
+        await tx.payment.update({ where: { chargeKey }, data: { status: paymentStatus } });
 
         if (!holdExpired) {
-          // Hold still valid — back to HELD, retry with new key
-          await tx.reservation.update({
-            where: { id: reservationId },
-            data: { status: 'HELD' },
-          });
-
+          await tx.reservation.update({ where: { id: reservationId }, data: { status: 'HELD' } });
           await tx.reservationEvent.create({
             data: { reservationId, actorId: userId, fromStatus: 'PAYMENT_PENDING', toStatus: 'HELD' },
           });
 
           const errorCode = mockStatus === 'DECLINED' ? ErrorCodes.PAYMENT_FAILED : ErrorCodes.INVALID_CARD;
-          const message = mockStatus === 'DECLINED' ? 'Payment declined — retry with a new Idempotency-Key' : 'Invalid card — retry with a new Idempotency-Key';
+          const message = mockStatus === 'DECLINED'
+            ? 'Payment declined — retry with a new Idempotency-Key'
+            : 'Invalid card — retry with a new Idempotency-Key';
 
           if (idempotencyWhere) {
             await tx.idempotencyKey.update({
@@ -334,19 +320,21 @@ export class PaymentsService {
             });
           }
 
-          throw new AppError(errorCode, message, 402);
+          // Will throw after publish — flag status so publish fires before throw
+          return {
+            statusCode: 402,
+            body: { error: { code: errorCode, message } },
+            _sseStatus: 'HELD' as string | null,
+            _ssePreviousStatus: 'PAYMENT_PENDING',
+            _throwCode: errorCode,
+            _throwMessage: message,
+          };
         } else {
-          // Hold expired — EXPIRED, release stock
-          await tx.reservation.update({
-            where: { id: reservationId },
-            data: { status: 'EXPIRED' },
-          });
-
+          await tx.reservation.update({ where: { id: reservationId }, data: { status: 'EXPIRED' } });
           await tx.reservationEvent.create({
             data: { reservationId, actorId: userId, fromStatus: 'PAYMENT_PENDING', toStatus: 'EXPIRED' },
           });
 
-          // Use the already-locked deal stock — no second read needed
           if (lockedDeal) {
             await tx.deal.update({
               where: { id: dealId },
@@ -356,27 +344,81 @@ export class PaymentsService {
 
           await tx.stockLedger.create({
             data: {
-              dealId,
-              reservationId,
-              actorId: userId,
-              type: 'EXPIRE',
-              quantity: reservation.quantity,
-              delta: reservation.quantity,
+              dealId, reservationId, actorId: userId,
+              type: 'EXPIRE', quantity: reservation.quantity, delta: reservation.quantity,
               reason: 'Hold expired during payment processing',
             },
           });
 
-          throw new AppError(ErrorCodes.HOLD_EXPIRED, 'Hold expired during payment processing', 400);
+          return {
+            statusCode: 400,
+            body: { error: { code: ErrorCodes.HOLD_EXPIRED, message: 'Hold expired during payment processing' } },
+            _sseStatus: 'EXPIRED' as string | null,
+            _ssePreviousStatus: 'PAYMENT_PENDING',
+            _stockRestored: reservation.quantity,
+            _throwCode: ErrorCodes.HOLD_EXPIRED,
+            _throwMessage: 'Hold expired during payment processing',
+          };
         }
       } else {
-        // TIMEOUT / PROCESSING / unknown — stay PAYMENT_PENDING, worker checks later
+        // TIMEOUT / PROCESSING / unknown — stay PAYMENT_PENDING
         const pending = await tx.reservation.findUnique({
           where: { id: reservationId },
           select: reservationSelect,
         });
-        return { statusCode: 202, body: { message: 'Payment in progress', reservation: pending } };
+        return {
+          statusCode: 202,
+          body: { message: 'Payment in progress', reservation: pending },
+          _sseStatus: null as string | null,
+        };
       }
     });
+
+    // ── Publish SSE events after the transaction commits ──────────────────────
+    const published = result as {
+      statusCode?: number;
+      _sseStatus?: string | null;
+      _ssePreviousStatus?: string;
+      _stockRestored?: number;
+    };
+    if (published._sseStatus && userId) {
+      void publishReservationEvent(userId, {
+        type: 'reservation.status_changed',
+        reservationId,
+        dealId,
+        data: {
+          status: published._sseStatus,
+          previousStatus: published._ssePreviousStatus ?? 'PAYMENT_PENDING',
+        },
+      });
+    }
+
+    // If stock was restored (declined + hold expired), publish deal stock update
+    if (published._stockRestored) {
+      const freshDeal = await prisma.deal.findUnique({
+        where: { id: dealId },
+        select: { availableStock: true, status: true },
+      });
+      if (freshDeal) {
+        void publishDealEvent(dealId, {
+          type: 'deal.stock_updated',
+          dealId,
+          data: { availableStock: freshDeal.availableStock, status: freshDeal.status },
+        });
+      }
+    }
+
+    // Throw after publishing so the client gets the right HTTP status
+    const throwCode = (result as { _throwCode?: string })._throwCode;
+    if (throwCode) {
+      throw new AppError(
+        throwCode,
+        (result as { _throwMessage?: string })._throwMessage ?? throwCode,
+        result.statusCode,
+      );
+    }
+
+    return result;
   }
 }
 

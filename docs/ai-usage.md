@@ -28,3 +28,6 @@ I reviewed the policy files and noticed ownership failures returned `403`. I fla
 
 **Load test**
 I specified what the script needed to simulate — 1,000 users, double-submits, retries — and what the output should prove. AI produced the structure and I adjusted the assertions and the double-submit rate after running it a few times and looking at the output.
+
+**Real-time updates (SSE)**
+I asked which of WebSockets, webhooks, or SSE fit the app best given free-tier Render/Vercel hosting. AI explained webhooks are server-to-server and irrelevant here, and that SSE wins over WebSockets because the app only needs server-to-browser push, the Express server needs no structural change, and `EventSource` reconnects natively when the free instance sleeps. I had it write `docs/sse-realtime.md` first so the implementation followed a fixed contract and build order. During implementation I caught two design points: staff reservation lists watch other users' reservations, which the per-user reservation channel cannot cover, so that list keeps its original fast polling instead of slowing to the SSE background rate; and the checkout screen keeps its 2-second poll during `PAYMENT_PENDING` because that window is outcome-critical.

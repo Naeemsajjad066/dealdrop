@@ -1,4 +1,5 @@
 import { prisma, lockDeal, lockReservation } from '@dealdrop/db';
+import { publishDealEvent, publishReservationEvent } from '../lib/publish.js';
 
 const PAYMENT_URL      = process.env.PAYMENT_URL      ?? 'http://localhost:4000';
 const PAYMENT_GRACE_MS = Number(process.env.PAYMENT_GRACE_MS ?? 60000);
@@ -89,6 +90,7 @@ async function checkSingle(candidate: {
 /**
  * Apply a payment result — mirrors payments.service.ts applyPaymentResult()
  * but uses prisma directly (worker has no dependency on the API module).
+ * Publishes SSE events after each outcome.
  */
 async function applyResult(
   reservationId: string,
@@ -97,6 +99,11 @@ async function applyResult(
   dealId: string,
   mockStatus: string
 ) {
+  // Track what happened so we can publish after the transaction
+  let sseReservationStatus: string | null = null;
+  let ssePreviousStatus = 'PAYMENT_PENDING';
+  let stockRestored = false;
+
   // Handle FAILED: mark payment and treat as DECLINED to unblock the reservation
   if (mockStatus === 'FAILED') {
     const existing = await prisma.payment.findUnique({
@@ -150,6 +157,7 @@ async function applyResult(
           reason: 'Payment confirmed by worker',
         },
       });
+      sseReservationStatus = 'CONFIRMED';
       console.info(`[payment.check] Reservation ${reservationId} CONFIRMED`);
 
     } else {
@@ -163,6 +171,7 @@ async function applyResult(
         await tx.reservationEvent.create({
           data: { reservationId, actorId: null, fromStatus: 'PAYMENT_PENDING', toStatus: 'HELD' },
         });
+        sseReservationStatus = 'HELD';
         console.info(`[payment.check] Reservation ${reservationId} returned to HELD`);
       } else {
         // Hold expired — EXPIRED + release stock
@@ -170,7 +179,6 @@ async function applyResult(
         await tx.reservationEvent.create({
           data: { reservationId, actorId: null, fromStatus: 'PAYMENT_PENDING', toStatus: 'EXPIRED' },
         });
-        // Use the already-locked deal stock — no second read needed
         if (lockedDeal) {
           await tx.deal.update({
             where: { id: dealId },
@@ -184,10 +192,22 @@ async function applyResult(
             reason: 'Hold expired — payment resolved by worker',
           },
         });
+        sseReservationStatus = 'EXPIRED';
+        stockRestored = true;
         console.info(`[payment.check] Reservation ${reservationId} EXPIRED, stock returned`);
       }
     }
   });
+
+  // ── Publish SSE events after the transaction commits ──────────────────────
+  if (sseReservationStatus) {
+    void publishReservationEvent(userId, {
+      type: 'reservation.status_changed',
+      reservationId,
+      dealId,
+      data: { status: sseReservationStatus, previousStatus: ssePreviousStatus },
+    });
+  }
 
   // Transition SOLD_OUT → LIVE outside transaction (reads committed stock)
   const deal = await prisma.deal.findUnique({
@@ -195,8 +215,25 @@ async function applyResult(
     select: { status: true, availableStock: true, endAt: true },
   });
 
+  let finalDealStatus = deal?.status ?? 'UNKNOWN';
+
   if (deal?.status === 'SOLD_OUT' && deal.availableStock > 0 && deal.endAt && deal.endAt > new Date()) {
     await prisma.deal.update({ where: { id: dealId }, data: { status: 'LIVE' } });
+    finalDealStatus = 'LIVE';
     console.info(`[payment.check] Deal ${dealId} transitioned SOLD_OUT → LIVE`);
+
+    void publishDealEvent(dealId, {
+      type: 'deal.status_changed',
+      dealId,
+      data: { status: 'LIVE', previousStatus: 'SOLD_OUT' },
+    });
+  }
+
+  if (stockRestored && deal) {
+    void publishDealEvent(dealId, {
+      type: 'deal.stock_updated',
+      dealId,
+      data: { availableStock: deal.availableStock, status: finalDealStatus },
+    });
   }
 }

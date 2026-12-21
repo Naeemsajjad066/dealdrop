@@ -404,7 +404,7 @@ Exits 0 when all pass, 1 when any fail. Run with `LOAD_TEST_MODE=true` on the mo
 
 **Not built:**
 - **Waitlist** — the analytics endpoint returns `waitlistConversions: 0` as a placeholder; no queue, no notification
-- **Real-time updates (SSE / WebSockets)** — the frontend polls TanStack Query's `refetchInterval`; no push
+- **Real-time updates (SSE)** — built. `GET /events` streams deal stock/status and reservation status changes over Server-Sent Events backed by Redis pub/sub (`dd:deal:<id>`, `dd:reservation:<userId>` channels). The API, worker, and scan jobs publish after each state-changing commit; the web app subscribes per page (deal list/detail channels plus the user's reservation channel via a global bridge) and invalidates React Query caches on each event. Polling remains as a 30-second safety net while SSE is connected and falls back to the original fast intervals when it is not. Design and build order: `docs/sse-realtime.md`.
 - **Stretch goals** — no virtual waiting room, no multi-instance nginx setup, no abuse detection
 
 **Known limitations:**

@@ -29,7 +29,10 @@ const envSchema = z.object({
 
   // Testing
   LOAD_TEST_MODE: z.string().default('false').transform(val => val === 'true'),
-  
+
+  // Real-time SSE — set to 'false' to disable the /events endpoint (falls back to polling)
+  SSE_ENABLED: z.string().default('true').transform(val => val !== 'false'),
+
   // Node environment
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 });

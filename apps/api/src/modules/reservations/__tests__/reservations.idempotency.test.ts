@@ -152,7 +152,7 @@ describe('createReservation — idempotency', () => {
     // Idempotency key was created (claimed) exactly once
     expect(prisma.idempotencyKey.create).toHaveBeenCalledTimes(1);
     // Reservation was inserted exactly once
-    const { create } = prisma.reservation as { create: ReturnType<typeof vi.fn> };
+    const { create } = prisma.reservation as unknown as { create: ReturnType<typeof vi.fn> };
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -171,7 +171,7 @@ describe('createReservation — idempotency', () => {
 
     // No new reservation was inserted
     expect(prisma.idempotencyKey.create).not.toHaveBeenCalled();
-    const { create } = prisma.reservation as { create: ReturnType<typeof vi.fn> };
+    const { create } = prisma.reservation as unknown as { create: ReturnType<typeof vi.fn> };
     expect(create).not.toHaveBeenCalled();
 
     // No deal stock was touched
@@ -195,7 +195,7 @@ describe('createReservation — idempotency', () => {
     });
 
     // No reservation was created
-    const { create } = prisma.reservation as { create: ReturnType<typeof vi.fn> };
+    const { create } = prisma.reservation as unknown as { create: ReturnType<typeof vi.fn> };
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -240,7 +240,7 @@ describe('createReservation — idempotency', () => {
     // A new idempotency key was claimed
     expect(prisma.idempotencyKey.create).toHaveBeenCalledTimes(1);
     // A new reservation was inserted
-    const { create } = prisma.reservation as { create: ReturnType<typeof vi.fn> };
+    const { create } = prisma.reservation as unknown as { create: ReturnType<typeof vi.fn> };
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -259,7 +259,7 @@ describe('createReservation — idempotency', () => {
       statusCode: 202,
     });
 
-    const { create } = prisma.reservation as { create: ReturnType<typeof vi.fn> };
+    const { create } = prisma.reservation as unknown as { create: ReturnType<typeof vi.fn> };
     expect(create).not.toHaveBeenCalled();
   });
 });

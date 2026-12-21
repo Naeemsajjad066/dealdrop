@@ -5,9 +5,9 @@
  * Includes double-submits and network retries.
  *
  * Usage:
- *   npx dotenv -e .env -- tsx scripts/load-test.ts
- *   npx dotenv -e .env -- tsx scripts/load-test.ts --deal <uuid>
- *   npx dotenv -e .env -- tsx scripts/load-test.ts --users 200 --stock 50
+ *   npx tsx --env-file=.env scripts/load-test.ts
+ *   npx tsx --env-file=.env scripts/load-test.ts --deal <uuid>
+ *   npx tsx --env-file=.env scripts/load-test.ts --users 200 --stock 50
  *
  * Options:
  *   --api      API base URL (default: http://localhost:3000)

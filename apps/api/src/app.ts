@@ -19,6 +19,7 @@ import dealsRoutes from './modules/deals/deals.routes.js';
 import { dealsReservationRouter, reservationsRouter } from './modules/reservations/reservations.routes.js';
 import paymentsRouter from './modules/payments/payments.routes.js';
 import uploadsRouter from './modules/uploads/uploads.routes.js';
+import eventsRouter from './modules/events/events.routes.js';
 
 const app = express();
 
@@ -155,6 +156,7 @@ app.use('/deals/:dealId/reservations', dealsReservationRouter);
 app.use('/reservations', reservationsRouter);
 app.use('/reservations', paymentsRouter);
 app.use('/uploads', uploadsRouter);
+app.use('/events', eventsRouter);
 
 // 404 handler (must be after all routes)
 app.use(notFoundHandler);

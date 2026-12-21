@@ -3,6 +3,7 @@ import { AppError, ErrorCodes, DealJobName } from '@dealdrop/shared';
 import type { DealJobData } from '@dealdrop/shared';
 import { canEditDeal, isValidStateTransition } from '../../policies/deal.policy.js';
 import { getDealsQueue } from '../../lib/queue.js';
+import { publishDealEvent } from '../../lib/sse-publish.js';
 import type { CreateDealInput, UpdateDealInput, ScheduleDealInput, AdjustStockInput } from './deals.schemas.js';
 import type { DealStatus } from '@prisma/client';
 
@@ -472,11 +473,19 @@ export class DealsService {
       );
     }
 
-    return await prisma.deal.update({
+    const updated = await prisma.deal.update({
       where: { id },
       data: { status: 'ENDED' },
       select: dealSelect,
     });
+
+    void publishDealEvent(id, {
+      type: 'deal.status_changed',
+      dealId: id,
+      data: { status: 'ENDED', previousStatus: deal.status },
+    });
+
+    return updated;
   }
 
   /**
@@ -510,7 +519,7 @@ export class DealsService {
   async transitionToLive(dealId: string) {
     const deal = await prisma.deal.findUnique({
       where: { id: dealId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, availableStock: true },
     });
 
     if (!deal || !isValidStateTransition(deal.status, 'LIVE')) {
@@ -520,6 +529,17 @@ export class DealsService {
     await prisma.deal.update({
       where: { id: dealId },
       data: { status: 'LIVE' },
+    });
+
+    void publishDealEvent(dealId, {
+      type: 'deal.go_live',
+      dealId,
+      data: { availableStock: deal.availableStock },
+    });
+    void publishDealEvent(dealId, {
+      type: 'deal.status_changed',
+      dealId,
+      data: { status: 'LIVE', previousStatus: deal.status },
     });
   }
 
@@ -596,6 +616,17 @@ export class DealsService {
       await prisma.deal.update({
         where: { id: dealId },
         data: { status: newStatus },
+      });
+
+      void publishDealEvent(dealId, {
+        type: 'deal.status_changed',
+        dealId,
+        data: { status: newStatus, previousStatus: deal.status },
+      });
+      void publishDealEvent(dealId, {
+        type: 'deal.stock_updated',
+        dealId,
+        data: { availableStock: deal.availableStock, status: newStatus },
       });
     }
   }
@@ -895,6 +926,12 @@ export class DealsService {
     await prisma.deal.update({
       where: { id: dealId },
       data: { status: 'ENDED' },
+    });
+
+    void publishDealEvent(dealId, {
+      type: 'deal.status_changed',
+      dealId,
+      data: { status: 'ENDED', previousStatus: deal.status },
     });
   }
 

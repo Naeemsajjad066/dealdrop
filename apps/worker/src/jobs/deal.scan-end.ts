@@ -2,11 +2,11 @@
  * Repeating scan: finds LIVE or SOLD_OUT deals whose endAt has passed and
  * transitions them to ENDED.
  *
- * This is a safety net for the delayed deal.end jobs — if the worker was
- * restarted or the job was lost from Redis, this scan catches them.
- * Idempotent: status check prevents double transitions.
+ * Safety net for delayed deal.end jobs. Idempotent via the status filter.
+ * Publishes deal.status_changed after each transition.
  */
 import { prisma } from '@dealdrop/db';
+import { publishDealEvent } from '../lib/publish.js';
 
 export async function processScanEnd() {
   const overdue = await prisma.deal.findMany({
@@ -25,5 +25,11 @@ export async function processScanEnd() {
       data: { status: 'ENDED' },
     });
     console.log(`[scan-end] Deal "${deal.title}" (${deal.id}) ${deal.status} → ENDED`);
+
+    void publishDealEvent(deal.id, {
+      type: 'deal.status_changed',
+      dealId: deal.id,
+      data: { status: 'ENDED', previousStatus: deal.status },
+    });
   }
 }
