@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { dealKeys, type DealListFilters } from './keys';
@@ -8,7 +9,9 @@ import {
   type DealFormInput, type ScheduleDealInput, type AdjustStockInput,
 } from './api';
 import { usePageVisibility } from '@/hooks/usePageVisibility';
-import { POLL_FAST_MS, POLL_SLOW_MS } from './constants';
+import { useSSE } from '@/hooks/useSSE';
+import { useSSEContext } from '@/context/SSEContext';
+import { POLL_FAST_MS, POLL_SLOW_MS, POLL_SSE_BACKGROUND_MS } from './constants';
 import { getErrorMessage } from '@/lib/errors';
 import { isUuid } from '@/lib/uuid';
 import { reservationKeys } from '@/features/reservations/keys';
@@ -22,17 +25,19 @@ import { reservationKeys } from '@/features/reservations/keys';
  */
 export function useDeals(filters: DealListFilters = {}, options?: { enablePolling?: boolean }) {
   const isVisible = usePageVisibility();
+  const { connected: sseConnected } = useSSEContext();
   const enablePolling = options?.enablePolling ?? false;
 
-  return useQuery({
+  const query = useQuery({
     queryKey: dealKeys.list(filters),
     queryFn: () => listDeals(filters),
     refetchOnWindowFocus: enablePolling,
     refetchIntervalInBackground: false,
     refetchInterval: enablePolling
-      ? (query) => {
+      ? (q) => {
           if (!isVisible) return false;
-          const deals = query.state.data?.deals ?? [];
+          if (sseConnected) return POLL_SSE_BACKGROUND_MS;
+          const deals = q.state.data?.deals ?? [];
           const hasActive = deals.some(
             (d) => d.status === 'LIVE' || d.status === 'SOLD_OUT',
           );
@@ -40,32 +45,52 @@ export function useDeals(filters: DealListFilters = {}, options?: { enablePollin
         }
       : false,
   });
+
+  // Subscribe to deal channels so SSE pushes cover this list when polling is on
+  const dealIds = useMemo(
+    () => (query.data?.deals ?? []).map((d) => d.id),
+    [query.data],
+  );
+  useSSE({ dealIds, enabled: enablePolling });
+
+  return query;
 }
 
 /**
  * Customer deal list with live polling.
- * - Polls every 3 s when any deal is LIVE or SOLD_OUT.
- * - Polls every 15 s otherwise.
+ * - When SSE is connected: polls every 30 s (safety net only).
+ * - When SSE is unavailable: polls every 3 s (LIVE/SOLD_OUT) or 5 s otherwise.
  * - Pauses when the tab is hidden; refetches immediately on focus.
  */
 export function useLiveDeals(filters: DealListFilters = {}) {
   const isVisible = usePageVisibility();
+  const { connected: sseConnected } = useSSEContext();
 
-  return useQuery({
+  const query = useQuery({
     queryKey: dealKeys.list(filters),
     queryFn: () => listDeals(filters),
     refetchOnWindowFocus: true,
     refetchIntervalInBackground: false,
-    // Interval is computed dynamically from the last result
-    refetchInterval: (query) => {
+    refetchInterval: (q) => {
       if (!isVisible) return false;
-      const deals = query.state.data?.deals ?? [];
+      if (sseConnected) return POLL_SSE_BACKGROUND_MS;
+      const deals = q.state.data?.deals ?? [];
       const hasActive = deals.some(
         (d) => d.status === 'LIVE' || d.status === 'SOLD_OUT',
       );
       return hasActive ? POLL_FAST_MS : POLL_SLOW_MS;
     },
   });
+
+  // Subscribe to every deal currently shown in the list so stock and status
+  // pushes reach this page immediately.
+  const dealIds = useMemo(
+    () => (query.data?.deals ?? []).map((d) => d.id),
+    [query.data],
+  );
+  useSSE({ dealIds });
+
+  return query;
 }
 
 // ─── Detail hooks ─────────────────────────────────────────────────────────────
@@ -76,45 +101,60 @@ export function useLiveDeals(filters: DealListFilters = {}) {
  */
 export function useDeal(id: string, options?: { enablePolling?: boolean }) {
   const isVisible = usePageVisibility();
+  const { connected: sseConnected } = useSSEContext();
   const enablePolling = options?.enablePolling ?? false;
 
-  return useQuery({
+  const query = useQuery({
     queryKey: dealKeys.detail(id),
     queryFn: () => getDeal(id),
     enabled: isUuid(id),
     refetchOnWindowFocus: enablePolling,
     refetchIntervalInBackground: false,
     refetchInterval: enablePolling
-      ? (query) => {
+      ? (q) => {
           if (!isVisible) return false;
-          const status = query.state.data?.deal?.status;
+          if (sseConnected) return POLL_SSE_BACKGROUND_MS;
+          const status = q.state.data?.deal?.status;
           if (status === 'LIVE' || status === 'SOLD_OUT') return POLL_FAST_MS;
           return POLL_SLOW_MS;
         }
       : false,
   });
+
+  // Staff detail pages polling this deal subscribe to its SSE channel
+  useSSE({ dealIds: [id], enabled: enablePolling && isUuid(id) });
+
+  return query;
 }
 
 /**
- * Single deal with live polling — used on the detail page.
- * Same interval logic as useLiveDeals.
+ * Single deal with live polling — used on the customer detail page.
+ * - When SSE is connected: polls every 30 s (safety net only).
+ * - When SSE is unavailable: polls every 3 s (LIVE/SOLD_OUT) or 5 s otherwise.
  */
 export function useLiveDeal(id: string) {
   const isVisible = usePageVisibility();
+  const { connected: sseConnected } = useSSEContext();
 
-  return useQuery({
+  const query = useQuery({
     queryKey: dealKeys.detail(id),
     queryFn: () => getDeal(id),
     enabled: isUuid(id),
     refetchOnWindowFocus: true,
     refetchIntervalInBackground: false,
-    refetchInterval: (query) => {
+    refetchInterval: (q) => {
       if (!isVisible) return false;
-      const status = query.state.data?.deal?.status;
+      if (sseConnected) return POLL_SSE_BACKGROUND_MS;
+      const status = q.state.data?.deal?.status;
       if (status === 'LIVE' || status === 'SOLD_OUT') return POLL_FAST_MS;
       return POLL_SLOW_MS;
     },
   });
+
+  // Detail page subscribes to this deal's channel for stock/status pushes
+  useSSE({ dealIds: [id], enabled: isUuid(id) });
+
+  return query;
 }
 
 // ─── Staff mutation hooks ─────────────────────────────────────────────────────

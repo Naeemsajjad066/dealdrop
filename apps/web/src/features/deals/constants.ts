@@ -32,3 +32,10 @@ export const POLL_SLOW_MS = 5_000;
 
 /** Polling interval while a scheduled countdown is at zero (ms). */
 export const POLL_GO_LIVE_MS = 2_000;
+
+/**
+ * Polling interval when SSE is connected.
+ * Acts as a background safety-net only — SSE pushes the actual updates.
+ * Catches any event missed during a brief SSE reconnect window.
+ */
+export const POLL_SSE_BACKGROUND_MS = 30_000;

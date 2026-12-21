@@ -22,6 +22,14 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // SSE stream — EventSource connects to same-origin /events; proxy
+      // forwards to the API. Bufferring is disabled so frames flush immediately.
+      '/events': {
+        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:3000',
+        changeOrigin: true,
+        // Keep the SSE connection open indefinitely (default proxy timeout is 120s)
+        timeout: 0,
+      },
       '/uploads': {
         target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:3000',
         changeOrigin: true,

@@ -16,6 +16,8 @@ import { reservationKeys, type ReservationListFilters } from './keys';
 import { dealKeys } from '@/features/deals/keys';
 import { useIdempotentAction } from '@/hooks/useIdempotentAction';
 import { usePageVisibility } from '@/hooks/usePageVisibility';
+import { useSSEContext } from '@/context/SSEContext';
+import { POLL_SSE_BACKGROUND_MS } from '@/features/deals/constants';
 import { getErrorMessage, isErrorCode } from '@/lib/errors';
 import { isApiError } from '@/api/http';
 
@@ -23,16 +25,16 @@ import { isApiError } from '@/api/http';
 
 /**
  * Fetch the current user's reservations with live polling.
- * Polls every 3 s when any reservation is HELD or PAYMENT_PENDING so status
- * changes made by the worker (expiry, payment confirmation) appear without a
- * manual reload. Falls back to 15 s when all reservations are in a terminal
- * state, and pauses when the tab is hidden.
+ * - When SSE is connected: polls every 30 s (safety net only).
+ * - When SSE is unavailable: polls every 3 s when any reservation is HELD or
+ *   PAYMENT_PENDING, 15 s when all are terminal. Pauses when tab is hidden.
  */
 export function useMyReservations(
   filters: ReservationListFilters = {},
   options: { enabled?: boolean } = {},
 ) {
   const isVisible = usePageVisibility();
+  const { connected: sseConnected } = useSSEContext();
 
   return useQuery({
     queryKey: reservationKeys.list(filters),
@@ -42,6 +44,7 @@ export function useMyReservations(
     refetchIntervalInBackground: false,
     refetchInterval: (query) => {
       if (!isVisible) return false;
+      if (sseConnected) return POLL_SSE_BACKGROUND_MS;
       const list = query.state.data?.reservations ?? [];
       const hasInFlight = list.some(
         (r) => r.status === 'HELD' || r.status === 'PAYMENT_PENDING',
@@ -52,15 +55,20 @@ export function useMyReservations(
 }
 
 /**
- * Staff reservation list with live polling for HELD and PAYMENT_PENDING records.
- * Polls every 3s when any visible reservation is HELD or PAYMENT_PENDING, 15s otherwise.
- * Preserves previous data during pagination/refetch to keep scroll position and open drawer.
+ * Staff reservation list with live polling.
+ * Staff reservations cover ALL users — the SSE reservation channel is scoped
+ * to the signed-in user only, so pushes never cover this list. Keep the
+ * original fast polling (3 s in-flight / 15 s terminal) regardless of SSE state.
+ * Preserves previous data during pagination/refetch.
  */
 export function useLiveStaffReservations(
   filters: ReservationListFilters = {},
   options: { enabled?: boolean } = {},
 ) {
   const isVisible = usePageVisibility();
+  // Referenced for clarity: SSE slowdown intentionally NOT applied here.
+  const { connected: _sseConnected } = useSSEContext();
+  void _sseConnected;
 
   return useQuery({
     queryKey: reservationKeys.list(filters),

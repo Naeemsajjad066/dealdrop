@@ -8,6 +8,8 @@ import { payReservation } from './api';
 import { reservationKeys } from '@/features/reservations/keys';
 import { dealKeys } from '@/features/deals/keys';
 import { useIdempotentAction } from '@/hooks/useIdempotentAction';
+import { useSSEContext } from '@/context/SSEContext';
+import { POLL_SSE_BACKGROUND_MS } from '@/features/deals/constants';
 import { isApiError } from '@/api/http';
 import { isErrorCode } from '@/lib/errors';
 import { getReservation } from '@/features/reservations/api';
@@ -23,14 +25,16 @@ const PENDING_SLOW_THRESHOLD_MS = 90_000;
 
 /**
  * Fetches a reservation for the checkout page.
- * - Polls every 2 s while status is PAYMENT_PENDING.
- * - Slows to 10 s after 90 s of continuous pending.
- * - Polls every 2 s while status is HELD and within 10 s of expiry
- *   so the server-side EXPIRED status is picked up quickly after the
- *   worker's scan runs (covers the PAYMENT_PENDING guard on the client).
+ * - When SSE is connected: polls every 30 s (safety net only) — the worker's
+ *   payment.check result arrives as a reservation.status_changed push.
+ * - When SSE is unavailable:
+ *   - Polls every 2 s while status is PAYMENT_PENDING, slowing to 10 s after 90 s.
+ *   - Polls every 2 s while HELD and within 10 s of expiry so the
+ *     server-confirmed EXPIRED status arrives promptly after the worker scan.
  */
 export function useCheckoutReservation(id: string) {
   const pendingStartRef = useRef<number | null>(null);
+  const { connected: sseConnected } = useSSEContext();
 
   return useQuery({
     queryKey: reservationKeys.detail(id),
@@ -41,7 +45,11 @@ export function useCheckoutReservation(id: string) {
       const reservation = query.state.data?.reservation;
       const status = reservation?.status;
 
+      // PAYMENT_PENDING — critical window; keep the 2 s poll even with SSE
+      // because the worker resolves payments on a 2 s cadence and a missed
+      // SSE event here directly delays the checkout screen's outcome.
       if (status === 'PAYMENT_PENDING') {
+        if (sseConnected) return POLL_PENDING_MS;
         // Track how long we've been in PAYMENT_PENDING
         if (pendingStartRef.current === null) {
           pendingStartRef.current = Date.now();
@@ -61,6 +69,8 @@ export function useCheckoutReservation(id: string) {
         }
       }
 
+      // Terminal state — slow safety-net poll when SSE is connected, none otherwise
+      if (sseConnected) return POLL_SSE_BACKGROUND_MS;
       return false;
     },
   });

@@ -3,6 +3,7 @@ import { QueryClientProvider, useIsFetching } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { queryClient } from './queryClient';
 import { useServerTime } from '@/hooks/useServerTime';
+import { SSEProvider } from '@/context/SSEContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SlowConnectionBanner } from '@/components/common/SlowConnectionBanner';
 
@@ -23,11 +24,12 @@ interface ProvidersProps {
 function Providers({ children }: ProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider delayDuration={300}>
-        <ServerTimeSync />
-        <GlobalSlowBanner />
-        {children}
-        <Toaster
+      <SSEProvider>
+        <TooltipProvider delayDuration={300}>
+          <ServerTimeSync />
+          <GlobalSlowBanner />
+          {children}
+          <Toaster
           position="bottom-right"
           toastOptions={{
             classNames: {
@@ -45,7 +47,8 @@ function Providers({ children }: ProvidersProps) {
             },
           }}
         />
-      </TooltipProvider>
+        </TooltipProvider>
+      </SSEProvider>
     </QueryClientProvider>
   );
 }

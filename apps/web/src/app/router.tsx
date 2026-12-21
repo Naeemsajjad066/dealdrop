@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth, RequireRole, PublicOnly } from '@/features/auth/guards';
 import { SessionProvider, useSession } from '@/features/auth/session';
+import { SSEBridge } from './SSEBridge';
 import { ROLES, STAFF_ROLES } from '@/constants/app.constants';
 import { ROUTES } from '@/constants/routes.constants';
 import { CustomerLayout } from './layouts/CustomerLayout';
@@ -85,6 +86,7 @@ function S({ children }: { children: React.ReactNode }) {
 export function AppRouter() {
   return (
     <SessionProvider>
+      <SSEBridge />
       <Routes>
         {/* Dev */}
         {import.meta.env.DEV && KitPage && (
