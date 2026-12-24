@@ -1,14 +1,15 @@
 /**
  * Staff: Deal Detail — /staff/deals/:id
  */
-import { ChevronRight } from 'lucide-react';
+import { CalendarClock, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { isApiError } from '@/api/http';
 import { CopyButton } from '@/components/common/CopyButton';
 import { ResourceStateView } from '@/components/common/ResourceStateView';
 import { DealStatusBadge } from '@/components/domain/DealStatusBadge';
 import { LifecycleStepper } from '@/components/domain/LifecycleStepper';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { ROLES } from '@/constants/app.constants';
 import { ROUTES, routeTo } from '@/constants/routes.constants';
@@ -19,6 +20,7 @@ import { isUuid } from '@/lib/uuid';
 import type { Deal } from '../api';
 import { DealActionsMenu } from '../components/staff/DealActionsMenu';
 import { DealDetailMetrics } from '../components/staff/DealDetailMetrics';
+import { ScheduleDialog } from '../components/staff/ScheduleDialog';
 import { StaffDealDetailSkeleton } from '../components/staff/detail/DealDetailSkeleton';
 import { DealOverviewTab } from '../components/staff/detail/DealOverviewTab';
 import {
@@ -94,6 +96,7 @@ function DealDetailView({
   deal: Deal;
   user: ReturnType<typeof useSession>['user'];
 }) {
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isOwner = user ? user.role === ROLES.ADMIN || deal.ownerId === user.id : false;
@@ -191,6 +194,34 @@ function DealDetailView({
           </div>
         )}
       </div>
+
+      {isOwner && deal.status === 'DRAFT' && (
+        <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-navy-200 bg-info-subtle px-4 py-3.5">
+          <CalendarClock className="h-5 w-5 shrink-0 text-navy-700 mt-0.5" aria-hidden="true" />
+          <div className="flex flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 min-w-0">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <p className="text-sm font-semibold text-navy-700">This deal is not scheduled yet</p>
+              <p className="text-sm text-ink-body">
+                Set a go-live time and end time so customers can see and reserve this deal.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              className="shrink-0 self-start sm:self-auto"
+              onClick={() => setScheduleOpen(true)}
+            >
+              Schedule now
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <ScheduleDialog
+        dealId={deal.id}
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+      />
 
       {isOwner && deal.metrics && <DealDetailMetrics deal={deal} metrics={deal.metrics} />}
 

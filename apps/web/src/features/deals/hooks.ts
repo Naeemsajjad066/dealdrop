@@ -173,7 +173,7 @@ export function useCreateDealMutation(options?: { onSuccess?: (id: string) => vo
     mutationFn: (input: DealFormInput) => createDeal(input),
     onSuccess: (data) => {
       invalidate();
-      toast.success('Deal created.');
+      toast.success('Deal created — now schedule it to go live.');
       options?.onSuccess?.(data.deal.id);
     },
     onError: (err) => toast.error(getErrorMessage(err)),
