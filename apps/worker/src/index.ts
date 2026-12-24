@@ -42,21 +42,11 @@ const healthServer = createServer((req, res) => {
   }
 });
 
-// Self-ping every 10 minutes to prevent Render free tier from spinning down.
-// Render shuts down free web services after ~15 min of no inbound HTTP traffic.
-// Pinging our own health endpoint counts as traffic and keeps the process alive.
-function startSelfPing(port: number) {
-  setInterval(() => {
-    fetch(`http://localhost:${port}/health`)
-      .then(() => console.info('[worker] self-ping ok'))
-      .catch((err: Error) => console.warn('[worker] self-ping failed:', err.message));
-  }, 10 * 60 * 1000); // every 10 minutes
-}
+// Self-ping removed — kept alive by external cron-job.org pinging /health every 10 min.
 
 await new Promise<void>((resolve) => {
   healthServer.listen(WORKER_PORT, () => {
     console.log(`[worker] Health server listening on port ${WORKER_PORT}`);
-    startSelfPing(WORKER_PORT);
     resolve();
   });
 });
