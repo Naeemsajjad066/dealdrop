@@ -29,7 +29,7 @@ const WORKER_CONCURRENCY        = isProd ? 3 : 10;
 // Render times out if no port is open within ~3 minutes of start.
 // BullMQ connects to Redis after this, so even a slow/failing Redis won't
 // block the health check from responding.
-const WORKER_PORT = Number(process.env.PORT ?? process.env.WORKER_PORT ?? 3001);
+const WORKER_PORT = Number(process.env.PORT ?? process.env.WORKER_PORT ?? 10000);
 let bullmqReady = false;
 
 const healthServer = createServer((req, res) => {
@@ -42,9 +42,21 @@ const healthServer = createServer((req, res) => {
   }
 });
 
+// Self-ping every 10 minutes to prevent Render free tier from spinning down.
+// Render shuts down free web services after ~15 min of no inbound HTTP traffic.
+// Pinging our own health endpoint counts as traffic and keeps the process alive.
+function startSelfPing(port: number) {
+  setInterval(() => {
+    fetch(`http://localhost:${port}/health`)
+      .then(() => console.info('[worker] self-ping ok'))
+      .catch((err: Error) => console.warn('[worker] self-ping failed:', err.message));
+  }, 10 * 60 * 1000); // every 10 minutes
+}
+
 await new Promise<void>((resolve) => {
   healthServer.listen(WORKER_PORT, () => {
     console.log(`[worker] Health server listening on port ${WORKER_PORT}`);
+    startSelfPing(WORKER_PORT);
     resolve();
   });
 });
@@ -64,6 +76,10 @@ const maintenanceWorker = new Worker(
   },
   { connection }
 );
+
+maintenanceWorker.on('error', (err) => {
+  console.error('[maintenance] Worker error:', err);
+});
 
 const dealsQueue = new Queue(DEALS_QUEUE_NAME, { connection });
 
@@ -107,6 +123,22 @@ const dealsWorker = new Worker(
   },
   { connection, concurrency: WORKER_CONCURRENCY }
 );
+
+dealsWorker.on('error', (err) => {
+  console.error('[deals] Worker error:', err);
+});
+
+dealsWorker.on('failed', (job, err) => {
+  console.error(`[deals] Job failed: ${job?.name}`, err);
+});
+
+dealsWorker.on('active', (job) => {
+  console.info(`[deals] Job started: ${job.name}`);
+});
+
+dealsWorker.on('completed', (job) => {
+  console.info(`[deals] Job completed: ${job.name}`);
+});
 
 bullmqReady = true;
 console.log(

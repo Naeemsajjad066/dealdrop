@@ -64,8 +64,8 @@ services:
         value: "60000"
       - key: LOAD_TEST_MODE
         value: "false"
-      - key: WORKER_PORT
-        value: "3001"
+      - key: PORT
+        value: "10000"
 
   # ── Payment Mock ───────────────────────────────────────────────────────────
   - type: web
